@@ -1,6 +1,6 @@
 # MK WoW Tools
 
-**v0.2.0 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
+**v0.3.0 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
 
 Track damage and healing threat during a combat. Each hostile combatant has a separate table of characters and player-owned pets. Players see their own entries marked, each score, its rank and its percentage of the highest visible score. Equal scores share a rank. The GM chooses the actual target, including ties, reach, Taunt and encounter-specific tactics.
 
@@ -15,7 +15,9 @@ Track damage and healing threat during a combat. Each hostile combatant has a se
 
 Each conscious enemy in a tracked encounter shows its predicted target above its token, for example **Target: Thrall**. The caption follows the highest threat among conscious party members on the enemy's scene and updates when threat changes. An established leader keeps a positive tie. A fresh enemy displays **No threat yet** until someone earns points. **Threat tied** means the GM has a tie to resolve. Players see **Target unknown** when the selected target is concealed from them.
 
-For Taunt, an unreachable target, or a scripted attack, the active GM can set the enemy's **Overhead target** in the threat panel. Select **Automatic (threat)** when ordinary targeting resumes. The override changes only the caption. The GM still resolves movement, range and attacks.
+When a conscious enemy starts its turn in a tracked encounter on the active GM's canvas, Foundry targets the token named in the caption for that GM. If the enemy has no resolved target, the GM's previous target selection clears. Each player keeps their own targets. The GM can retarget freely during the turn and still chooses when to roll an attack.
+
+For Taunt, an unreachable target, or a scripted attack, the active GM can set the enemy's **Overhead target** in the threat panel before its turn. The turn-start selection honors that override. Select **Automatic (threat)** when ordinary targeting resumes.
 
 | [HOMEBREW] Event | Result |
 |---|---|

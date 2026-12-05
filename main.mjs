@@ -42,23 +42,42 @@ function targetIds(combat, enemy) {
   return combatants(combat).filter(c => party(c) && conscious(c) && c.token.parent === enemy.token.parent).map(c => c.id);
 }
 
+function threatTarget(combat, enemy) {
+  const ledger = flag(combat, "ledger");
+  const scores = ledger?.scores?.[enemy.id];
+  const candidates = targetIds(combat, enemy);
+  const preferred = predictTarget(scores, candidates, ledger?.leaders?.[enemy.id]);
+  const override = flag(combat, "overrides")?.[enemy.id];
+  const id = candidates.includes(override) ? override : preferred.id;
+  return {target: combat.combatants.get(id), tied: preferred.tied, scores};
+}
+
+async function targetOnTurnStart(combat, previous, current) {
+  if (!writer() || !current.combatantId || !flag(combat, "enabled")) return;
+  if (previous?.combatantId === current.combatantId && previous.round === current.round) return;
+  // An HP application may already have queued a ledger update when Next Turn
+  // is clicked. Only use the result if this turn is still current.
+  await writes;
+  if (!writer() || combat !== game.combats.active || !combat.started || !flag(combat, "enabled")) return;
+  const enemy = combat.combatant;
+  if (combat.round !== current.round || enemy?.id !== current.combatantId || !hostile(enemy) || !conscious(enemy)) return;
+  if (!globalThis.canvas?.ready || enemy.token.parent !== canvas.scene) return;
+  const {target} = threatTarget(combat, enemy);
+  const tokenId = target?.token?.id;
+  canvas.tokens.setTargets(tokenId ? [tokenId] : [], {mode: "replace"});
+}
+
 export function overheadLabels() {
   const labels = new Map();
   const combat = game.combats.active;
   if (!combat?.started || !flag(combat, "enabled")) return labels;
-  const ledger = flag(combat, "ledger") ?? {};
-  const overrides = flag(combat, "overrides") ?? {};
   const participants = combatants(combat);
   for (const enemy of participants.filter(c => hostile(c) && conscious(c) && visible(c))) {
-    const candidates = targetIds(combat, enemy);
-    const scores = ledger.scores?.[enemy.id];
-    const preferred = predictTarget(scores, candidates, ledger.leaders?.[enemy.id]);
-    const id = candidates.includes(overrides[enemy.id]) ? overrides[enemy.id] : preferred.id;
-    const target = id && combat.combatants.get(id);
+    const {target, tied, scores} = threatTarget(combat, enemy);
     // Choose from the full ledger before filtering what the viewer may see.
     // Never substitute a visible runner-up or reveal a concealed name.
     let caption = Object.values(scores ?? {}).some(value => value > 0) ? "No eligible target" : "No threat yet";
-    if (preferred.tied) caption = "Threat tied";
+    if (tied) caption = "Threat tied";
     if (target) caption = visible(target) ? `Target: ${target.name}` : "Target unknown";
     labels.set(enemy.token.uuid, caption);
   }
@@ -189,5 +208,6 @@ Hooks.once("ready", () => {
   game.modules.get(ID).api = { ...api, open: panel?.open };
   registerApplicationHooks(onApplied);
   registerOverhead(overheadLabels);
+  Hooks.on("combatTurnChange", targetOnTurnStart);
   ui.combat?.render();
 });

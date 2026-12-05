@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
 
-test("module entry point routes native impacts into the enabled combat and exposes player standings", async () => {
+test("module entry point routes native impacts into the enabled combat and exposes player standings", async t => {
   const callbacks = new Map();
   function on(name, fn) {
     if (!callbacks.has(name)) callbacks.set(name, []);
@@ -102,4 +102,37 @@ test("module entry point routes native impacts into the enabled combat and expos
   assert.deepEqual(api.view().enemies.map(c => c.id), [boss.id]);
   assert.equal(api.view().enemies[0].entries.find(c => c.id === priest.id).isMine, true);
   await assert.rejects(api.enable(false), /active GM/);
+
+  await t.test("turn starts select the caption target for the active GM, including overrides and unresolved turns", async () => {
+    const scene = {};
+    for (const c of contents) Object.assign(c.token, {parent: scene, id: "token-" + c.id});
+    const selections = [];
+    globalThis.canvas = {scene, ready: true, tokens: {setTargets: (ids, {mode}) => {
+      assert.equal(mode, "replace");
+      selections.push(ids);
+    }}};
+    async function turn(round, c, previous = {}) {
+      Object.assign(combat, {round, combatant: c});
+      await fire("combatTurnChange", combat, previous, {round, combatantId: c.id});
+    }
+
+    await turn(1, boss); // Player client.
+    assert.deepEqual(selections, []);
+    game.user = gm;
+    await turn(1, boss, {round: 0, combatantId: boss.id});
+    assert.deepEqual(selections, [[priest.token.id]]);
+    await api.overrideTarget(add.id, warrior.id);
+    assert.equal(selections.length, 1, "changing a caption does not interrupt a turn");
+    await turn(1, add);
+    assert.deepEqual(selections.at(-1), [warrior.token.id]);
+    await api.overrideTarget(add.id, "");
+    await turn(2, add, {round: 1, combatantId: add.id});
+    assert.deepEqual(selections.at(-1), [], "unresolved turn clears stale targets even at a round boundary");
+    await turn(2, priest);
+    await turn(2, boss, {round: 2, combatantId: boss.id});
+    await api.enable(false);
+    await turn(3, boss);
+    assert.equal(selections.length, 3, "PC turns, same-turn refreshes and disabled tracking leave targets alone");
+    delete globalThis.canvas;
+  });
 });
