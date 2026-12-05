@@ -17,7 +17,7 @@ function actionButton(caption, action) {
   return button;
 }
 
-function standings(enemy, setWitness) {
+function standings(enemy, setWitness, setTarget) {
   const block = element("section");
   block.className = "mk-threat-enemy";
   block.append(element("h3", enemy.name));
@@ -29,6 +29,14 @@ function standings(enemy, setWitness) {
     const control = label("Witnesses heals", witness);
     control.title = "Count this enemy when healing is recorded automatically.";
     block.append(control);
+    const target = element("select");
+    target.append(new Option("Automatic (threat)", ""));
+    for (const entry of enemy.entries) target.append(new Option(entry.name, entry.id));
+    target.value = enemy.override ?? "";
+    target.addEventListener("change", () => setTarget(enemy.id, target.value));
+    const override = label("Overhead target", target);
+    override.title = "Use for reach, Taunt or an encounter tactic. Select Automatic to resume threat prediction.";
+    block.append(override);
   }
   const rows = [...enemy.entries].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   if (!rows.length) {
@@ -189,7 +197,8 @@ export function registerPanel(api) {
       }
       if (!view.enemies.length) body.append(element("p", "No visible enemies in this encounter."));
       const setWitness = view.isGM ? (enemyId, value) => this.change(() => api.witness(enemyId, value)) : null;
-      for (const enemy of view.enemies) body.append(standings(enemy, setWitness));
+      const setTarget = (enemyId, targetId) => this.change(() => api.overrideTarget(enemyId, targetId));
+      for (const enemy of view.enemies) body.append(standings(enemy, setWitness, setTarget));
       return body;
     }
 

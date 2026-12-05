@@ -1,6 +1,6 @@
 # MK WoW Tools
 
-**v0.1.0 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
+**v0.2.0 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
 
 Track damage and healing threat during a combat. Each hostile combatant has a separate table of characters and player-owned pets. Players see their own entries marked, each score, its rank and its percentage of the highest visible score. Equal scores share a rank. The GM chooses the actual target, including ties, reach, Taunt and encounter-specific tactics.
 
@@ -12,6 +12,10 @@ Track damage and healing threat during a combat. Each hostile combatant has a se
 4. Apply the damage or heal from its D&D 5e chat card to the intended token. Scores update after the HP change. The player panel shows enemies visible on that player’s canvas and combat tracker. Foundry stores scores by combatant ID on the Combat document.
 
 ## Scoring and corrections
+
+Each conscious enemy in a tracked encounter shows its predicted target above its token, for example **Target: Thrall**. The caption follows the highest threat among conscious party members on the enemy's scene and updates when threat changes. An established leader keeps a positive tie. A fresh enemy displays **No threat yet** until someone earns points. **Threat tied** means the GM has a tie to resolve. Players see **Target unknown** when the selected target is concealed from them.
+
+For Taunt, an unreachable target, or a scripted attack, the active GM can set the enemy's **Overhead target** in the threat panel. Select **Automatic (threat)** when ordinary targeting resumes. The override changes only the caption. The GM still resolves movement, range and attacks.
 
 | [HOMEBREW] Event | Result |
 |---|---|
@@ -25,4 +29,4 @@ Use a fresh roll card for each separate healing pulse. Apply a single multi-targ
 
 Put a Warrior, Priest and two tokens of the same hostile creature in combat. Enable threat and tank mode for the Warrior. Apply 7 damage to the first creature from the Warrior's card. Its Warrior row should read **14**, while the second creature's row reads **0**. Apply a heal from the Priest's card to an ally missing only 5 HP. A heal that fills those 5 HP gives the Priest **2** with each witness. Disable witnessing on the second creature and apply a fresh 4-HP heal. The Priest should now have **4** with the first creature and **2** with the second. Reload the player view and check that the same standings appear.
 
-Run the module's Node regression tests from this folder with `node --test`. The native apply workflow was checked against D&D 5e 6.0.6 and 6.1.1 and the Foundry v14.370 client source. The panel was exercised in a browser with simulated game data. Live-world verification is pending. [Module manifest](module.json) · [D&D 5e 6.1.1 damage application](https://github.com/foundryvtt/dnd5e/blob/release-6.1.1/module/documents/actor/actor.mjs)
+Run the module's Node regression tests from this folder with `node --test`. The native apply workflow was checked against the D&D 5e 6.0.6 and 6.1.1 source. In an isolated Foundry v14.370 world using D&D 5e 6.0.6, GM and player clients displayed independent captions for one boss and two adds. Checks covered a GM override, a concealed target, a hidden add and disabling tracking. [Module manifest](module.json) · [D&D 5e 6.1.1 damage application](https://github.com/foundryvtt/dnd5e/blob/release-6.1.1/module/documents/actor/actor.mjs)

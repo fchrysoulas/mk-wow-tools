@@ -1,6 +1,8 @@
 import { registerApplicationHooks } from "./application.mjs";
 import { applyEvent } from "./ledger.mjs";
 import { registerPanel } from "./panel.mjs";
+import { predictTarget } from "./prediction.mjs";
+import { registerOverhead } from "./overhead.mjs";
 
 const ID = "mk-wow-tools";
 const flag = (combat, key) => combat.getFlag(ID, key);
@@ -25,7 +27,42 @@ function enqueue(combat, operation) {
 
 function visible(c) {
   if (game.user.isGM) return true;
-  return !c.hidden && !c.token?.hidden && c.visible !== false && !!c.token?.object?.isVisible;
+  const token = c.token?.object;
+  return !c.hidden && !c.token?.hidden && !c.token?.isSecret && c.visible !== false
+    && !!token?.isVisible && !token.detectionFilter;
+}
+
+function conscious(c) {
+  const hp = c.actor?.system?.attributes?.hp?.value;
+  return !c.defeated && !c.isDefeated && !(Number.isFinite(hp) && hp <= 0)
+    && !c.actor?.statuses?.has("dead") && !c.actor?.statuses?.has("unconscious");
+}
+
+function targetIds(combat, enemy) {
+  return combatants(combat).filter(c => party(c) && conscious(c) && c.token.parent === enemy.token.parent).map(c => c.id);
+}
+
+export function overheadLabels() {
+  const labels = new Map();
+  const combat = game.combats.active;
+  if (!combat?.started || !flag(combat, "enabled")) return labels;
+  const ledger = flag(combat, "ledger") ?? {};
+  const overrides = flag(combat, "overrides") ?? {};
+  const participants = combatants(combat);
+  for (const enemy of participants.filter(c => hostile(c) && conscious(c) && visible(c))) {
+    const candidates = targetIds(combat, enemy);
+    const scores = ledger.scores?.[enemy.id];
+    const preferred = predictTarget(scores, candidates, ledger.leaders?.[enemy.id]);
+    const id = candidates.includes(overrides[enemy.id]) ? overrides[enemy.id] : preferred.id;
+    const target = id && combat.combatants.get(id);
+    // Choose from the full ledger before filtering what the viewer may see.
+    // Never substitute a visible runner-up or reveal a concealed name.
+    let caption = Object.values(scores ?? {}).some(value => value > 0) ? "No eligible target" : "No threat yet";
+    if (preferred.tied) caption = "Threat tied";
+    if (target) caption = visible(target) ? `Target: ${target.name}` : "Target unknown";
+    labels.set(enemy.token.uuid, caption);
+  }
+  return labels;
 }
 
 function view() {
@@ -42,6 +79,7 @@ function view() {
   }));
   data.enemies = participants.filter(hostile).map(c => ({
     id: c.id, name: c.name, witness: flag(combat, "witnesses")?.[c.id] !== false,
+    override: data.isGM ? flag(combat, "overrides")?.[c.id] : null,
     entries: data.sources.map(source => ({
       id: source.id, name: source.name, isMine: source.isMine, score: scores[c.id]?.[source.id] ?? 0
     })).sort((a, b) => b.score - a.score)
@@ -66,7 +104,26 @@ function configure(key, id, value, eligible) {
 async function save(combat, event) {
   const state = flag(combat, "ledger") ?? {};
   const next = applyEvent(state, event);
-  if (next !== state) await combat.setFlag(ID, "ledger", next);
+  if (next === state) return;
+  next.leaders = {...state.leaders};
+  for (const enemyId of event.enemyIds) {
+    const enemy = combat.combatants.get(enemyId);
+    if (!enemy) continue;
+    const candidates = targetIds(combat, enemy);
+    const before = predictTarget(state.scores?.[enemyId], candidates, state.leaders?.[enemyId]);
+    next.leaders[enemyId] = predictTarget(next.scores[enemyId], candidates, before.id).id;
+  }
+  await combat.setFlag(ID, "ledger", next);
+}
+
+function overrideTarget(enemyId, targetId) {
+  const combat = game.combats.active;
+  return enqueue(combat, async () => {
+    const enemy = combat.combatants.get(enemyId);
+    if (!enemy || !hostile(enemy)) throw new Error("Enemy is no longer available.");
+    if (targetId && !targetIds(combat, enemy).includes(targetId)) throw new Error("Choose a conscious party member on this scene.");
+    await combat.setFlag(ID, "overrides", {...flag(combat, "overrides"), [enemyId]: targetId || null});
+  });
 }
 
 function record({kind, sourceId, enemyIds, amount}) {
@@ -125,11 +182,12 @@ function onApplied(event) {
 
 Hooks.once("ready", () => {
   if (game.system.id !== "dnd5e") return;
-  const api = {view, enable, record,
+  const api = {view, enable, record, overrideTarget,
     tank: (id, value) => configure("tanks", id, value, party),
     witness: (id, value) => configure("witnesses", id, value, hostile)};
   const panel = registerPanel(api);
   game.modules.get(ID).api = { ...api, open: panel?.open };
   registerApplicationHooks(onApplied);
+  registerOverhead(overheadLabels);
   ui.combat?.render();
 });
