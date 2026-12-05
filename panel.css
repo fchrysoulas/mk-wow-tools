@@ -1,0 +1,59 @@
+.mk-wow-threat .window-content {
+  overflow: auto;
+}
+
+.mk-threat-body, .mk-threat-form, .mk-threat-form fieldset {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+}
+
+.mk-threat-form {
+  padding-block: 0.5rem;
+}
+
+.mk-threat-form label {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) 2fr;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mk-threat-form fieldset label {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+
+.mk-threat-form input[type="checkbox"], .mk-threat-form input[type="radio"] {
+  margin: 0;
+}
+
+.mk-threat-enemy h3 {
+  margin-block: 0.75rem 0.25rem;
+}
+
+.mk-threat-enemy table {
+  width: 100%;
+  margin: 0;
+}
+
+.mk-threat-enemy th, .mk-threat-enemy td {
+  padding: 0.25rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mk-threat-enemy :is(th, td):nth-child(2) {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.mk-threat-own {
+  font-weight: bold;
+}
+
+.mk-threat-own small {
+  display: block;
+  font-weight: normal;
+}
