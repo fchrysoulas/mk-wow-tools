@@ -142,7 +142,6 @@
   .mk-threat-overview summary .mk-threat-target { grid-column: 2; }
 }
 
-.mk-threat-hotbar { justify-self: start; font-size: .8rem; }
 .mk-threat-management { border-block-start: 1px solid currentColor; padding-block-start: .3rem; }
 .mk-threat-management > summary { padding-block: .2rem; font-weight: 600; }
 .mk-threat-controls, .mk-threat-form, .mk-threat-form fieldset, .mk-threat-enemy {

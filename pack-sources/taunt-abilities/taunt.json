@@ -1,0 +1,31 @@
+{
+  "_id": "mkTauntItem00001",
+  "name": "Taunt",
+  "type": "feat",
+  "img": "icons/magic/sonic/scream-wail-shout-teal.webp",
+  "system": {
+    "description": {
+      "value": "<p><strong>[HOMEBREW] Bonus Action on your turn.</strong> Choose one hostile creature you can see in the tracked encounter. The active GM confirms your use of Taunt.</p><p>Before the start of your next turn, the enemy’s next attack roll must target you if you are a legal target from its current position. Otherwise it can attack normally. That roll spends the effect, hit or miss. The enemy chooses its own movement and actions. Its later attacks follow its ordinary targeting. Taunt adds zero threat.</p>",
+      "chat": ""
+    },
+    "source": {"custom": "MK WoW Tools campaign homebrew", "rules": "2024"},
+    "type": {"value": "feat"},
+    "identifier": "mk-wow-taunt",
+    "activities": {
+      "mkTauntClass0001": {
+        "_id": "mkTauntClass0001",
+        "name": "Taunt",
+        "type": "utility",
+        "activation": {"type": "bonus", "value": 1, "override": true},
+        "range": {"units": "spec", "special": "One hostile creature you can see in the tracked encounter.", "override": true},
+        "target": {"affects": {"type": "enemy", "count": "1"}, "override": true, "prompt": false},
+        "consumption": {"targets": [], "spellSlot": false},
+        "roll": {"formula": "", "prompt": false, "visible": false}
+      }
+    }
+  },
+  "effects": [],
+  "flags": {"mk-wow-tools": {"tauntMode": "class"}},
+  "ownership": {"default": 0},
+  "_stats": {"coreVersion": "14.370", "systemId": "dnd5e", "systemVersion": "6.0.6"}
+}

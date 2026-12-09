@@ -266,15 +266,13 @@ export function registerPanel(api) {
       const view = api.view();
       const key = encounterKey();
       displayedState = JSON.stringify([key, view]);
-      const hotbar = actionButton("Add Taunt to hotbar", () => this.change(() => api.installTauntMacro()));
-      hotbar.className = "mk-threat-hotbar";
       if (this.combatKey !== key) {
         this.combatKey = key;
         this.draft = {source: "", kind: "damage", amount: "", targets: new Set(), focus: "",
           expanded: new Set(), management: false};
       }
       if (!view.active) {
-        body.append(element("p", "An active encounter is required on this scene."), hotbar);
+        body.append(element("p", "An active encounter is required on this scene."));
         return body;
       }
       if (!view.enabled) {
@@ -286,7 +284,6 @@ export function registerPanel(api) {
           if (view.autoEnableOnStart) body.append(actionButton("Keep tracking off for this encounter",
             () => this.change(() => api.enable(false))));
         }
-        body.append(hotbar);
         return body;
       }
       if (!view.enemies.length) body.append(element("p", "No visible enemies in this encounter."));
@@ -305,7 +302,6 @@ export function registerPanel(api) {
         manage.append(controls);
         body.append(manage);
       }
-      body.append(hotbar);
       return body;
     }
 

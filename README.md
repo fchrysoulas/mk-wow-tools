@@ -1,6 +1,6 @@
 # MK WoW Tools
 
-**v0.6.4 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
+**v0.7.0 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
 
 Track damage and healing threat for each enemy in combat. Players see a **Classic target meter** for one enemy. GMs see an **Encounter overview** with the next target for each enemy and expandable party standings.
 
@@ -23,23 +23,15 @@ Each row shows rank, combatant, threat points and percentage of the highest visi
 
 **Next attack.** A Warrior with 34 points can Taunt an enemy whose Rogue has 40. The Rogue’s bar stays at 100% and the Warrior’s at 85%, while the target line shows the Warrior and the Taunt. After the attack the meter returns to the current threat prediction or GM override. A hidden target reads **Target unknown** for a player who cannot see it.
 
-## Player macro for Taunt
+## Give a character Taunt
 
-Any class can use **Taunt** to record a class ability that redirects an enemy’s next attack. The ability can come from the character sheet or a feature your GM handles at the table.
+1. Open **Compendium Packs → Taunt Abilities** under **MK WoW Tools**. Drag **Taunt** onto the character’s sheet. Any class can receive it. You can rename the character’s copy for a class-specific ability. [Foundry items](https://foundryvtt.com/article/items/)
+2. On that character’s turn in a tracked encounter, target one hostile combatant on the canvas. Use **Taunt** from the sheet’s **Features** as your **Bonus Action**.
+3. The active GM confirms the Bonus Action against that visible enemy. Its next attack roll targets the taunter if legal. Taunt adds zero threat. After the attack, the enemy resumes its current threat target or standing GM override. An unused effect expires at the start of the taunter’s next turn.
 
-1. With encounter threat enabled, open **Active encounter threat** in the Combat Tracker and click **Add Taunt to hotbar**. An existing stock **Warrior Taunt** macro keeps its hotbar slot.
-2. Resolve your ability using its own timing, range, cost, save and recharge. If it succeeds, select your token, target the affected enemy and click **Taunt**. Choose the class ability option and optionally enter its name. For example, a Death Knight who succeeds with **Dark Command** can type `/mk-taunt Dark Command` directly in chat.
-3. The active GM confirms the redirect. The enemy’s caption now shows your character. Its next attack roll must target you if legal from its position. A hit or miss spends the effect, including an attack against someone else when you are out of reach. Canceling the roll preserves the effect. An unused redirect expires at the start of your next turn.
+Roll Multiattack swings individually with the native D&D 5e Attack activity. A hit or miss spends the effect, including an attack against someone else when the taunter is out of reach. Canceling the roll preserves it. For a Reaction or uncertain reach, the GM adjudicates whether the attack can target the taunter. After a free-form attack, use **Spend Taunt after manual roll** in the GM overview.
 
-**Warrior Taunt** also has an automated option. On your Warrior’s turn, select that option or type `/mk-taunt --warrior` before rolling the save. The GM confirms Warrior 3, defensive training, Defensive Stance, an available Bonus Action and a perceiving enemy within 30 feet. Foundry rolls the enemy’s Wisdom save against **8 + Proficiency Bonus + Strength modifier**. After either outcome, Warrior Taunt recharges at the start of the Warrior’s second subsequent turn.
-
-Taunt adds zero threat. After the attack, the enemy returns to its current threat leader or standing GM target override. Roll Multiattack swings individually with the native D&D 5e Attack activity. For a Reaction or uncertain reach, the GM adjudicates whether that attack can target the taunter. For free-form dice or an attack that bypasses the native activity, click **Spend Taunt after manual roll** in that enemy’s threat table after the roll.
-
-Existing script macros can open the same chooser.
-
-```js
-await game.modules.get("mk-wow-tools").api.taunt();
-```
+**Upgrading from v0.6.4 or earlier.** Give the feat to each character who should have Taunt. An old hotbar shortcut can be removed from its slot. Players now use the feature on their sheets.
 
 ## Scoring and corrections
 

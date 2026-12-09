@@ -47,6 +47,8 @@ test("module entry point routes native impacts into the enabled combat and expos
   await fire("ready");
   const api = module.api;
   assert.equal(typeof api.open, "function");
+  assert.equal(api.taunt, undefined);
+  assert.equal(api.installTauntMacro, undefined);
   assert.equal(api.view().enabled, false);
   await t.test("Start Combat enables tracking in the first round update and preserves explicit choices", async () => {
     assert.equal(api.view().autoEnableOnStart, true);
@@ -173,7 +175,7 @@ test("module entry point routes native impacts into the enabled combat and expos
   game.user = player;
 
   await t.test("turn starts select the caption target for the active GM, including overrides and unresolved turns", async () => {
-    const scene = {};
+    const scene = {id: "scene"};
     for (const c of contents) Object.assign(c.token, {parent: scene, id: "token-" + c.id});
     const selections = [];
     globalThis.canvas = {scene, ready: true, tokens: {setTargets: (ids, {mode}) => {
@@ -217,26 +219,33 @@ test("module entry point routes native impacts into the enabled combat and expos
     assert.equal(bossMeter().targetReason, "");
     assert.deepEqual(selections.at(-1), [priest.token.id]);
     assert.equal(score(boss, priest), 22);
-    // A class ability resolved off-turn before its owner's initiative can
-    // redirect one attack without extending into the owner's upcoming turn.
+    // An owned character feature redirects one attack without changing the ledger.
     const replies = [];
     foundry.utils.escapeHTML = String;
     foundry.documents = {ChatMessage: {implementation: {create: data => replies.push(data)}}};
     foundry.applications.api.DialogV2 = {confirm: async () => true};
     game.users.get = id => id === player.id ? player : gm;
-    warrior.actor.testUserPermission = user => user === player;
+    Object.assign(warrior.actor, {id: "warrior", testUserPermission: user => user === player});
+    const item = {id: "ownedTauntItem01", type: "feat", name: "Challenge", isEmbedded: true,
+      actor: warrior.actor, parent: warrior.actor, getFlag: () => "class", system: {activities: new Map()}};
+    item.uuid = warrior.actor.uuid + ".Item." + item.id;
+    const activity = {id: "mkTauntClass0001", type: "utility", activation: {type: "bonus", value: 1}, item};
+    activity.uuid = item.uuid + ".Activity." + activity.id;
+    item.system.activities.set(activity.id, activity);
+    warrior.actor.items = new Map([[item.id, item]]);
     combat.turns = [boss, warrior, priest, add];
-    Object.assign(combat, {round: 4, turn: 0, combatant: boss});
-    const proposal = {combatId: combat.id, round: 4, turn: 0, sourceId: warrior.id,
-      enemyId: boss.id, mode: "class", ability: "Challenge"};
+    Object.assign(combat, {round: 4, turn: 1, combatant: warrior});
+    const use = {id: "testTauntUse0001", combatId: combat.id, round: 4, turn: 1, sourceId: warrior.id, enemyId: boss.id};
     flags.set("taunts", {readyRound: {[warrior.id]: 5}});
-    await fire("createChatMessage", {author: player, id: "classTaunt", whisper: [gm.id],
-      getFlag: (_namespace, key) => key === "tauntRequest" ? proposal : undefined}, {}, player.id);
+    await fire("createChatMessage", {author: player, id: "classTaunt", type: "usage",
+      speaker: {scene: scene.id, token: warrior.token.id, actor: warrior.actor.id},
+      system: {item: {id: item.id, uuid: item.uuid}, activity: {id: activity.id, uuid: activity.uuid, type: activity.type},
+        targets: [{token: boss.token.uuid}]},
+      getFlag: (_namespace, key) => key === "tauntUse" ? use : undefined}, {}, player.id);
     assert.match(replies.at(-1).content, /Challenge/);
     assert.equal(label(boss), "Target: warrior");
-    assert.equal(flags.get("taunts").readyRound[warrior.id], 5);
-    combat.turn = 1;
-    await turn(4, warrior, {round: 4, combatantId: boss.id});
+    assert.equal(flags.get("taunts").pending[boss.id].sourceId, warrior.id);
+    await turn(5, warrior, {round: 5, combatantId: boss.id});
     assert.equal(label(boss), "Target: priest");
     assert.equal(flags.get("taunts").pending[boss.id], null);
     assert.equal(score(boss, priest), 22);

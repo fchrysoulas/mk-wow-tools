@@ -70,36 +70,32 @@ function threatTarget(combat, enemy, {includeTaunt = true} = {}) {
 
 const attempts = new Set();
 
-async function attemptTaunt({combat, source, enemy, requestId, round, turn, mode, resolveUse}) {
+async function attemptTaunt({combat, source, enemy, requestId, round, turn, resolveUse}) {
   const key = source.uuid ?? `${combat.id}/${source.id}`;
   function validate() {
     if (!writer() || combat !== game.combats.active || !combat.started || !flag(combat, "enabled")
         || !combat.combatant || combat.round !== round || combat.turn !== turn) {
       throw new Error("The encounter or turn changed. Request Taunt again.");
     }
-    if (mode === "warrior" && combat.combatant.id !== source.id) throw new Error("Warrior Taunt requires your own turn.");
+    if (combat.combatant.id !== source.id) throw new Error("Use Taunt as a Bonus Action on your own turn.");
     if (combat.combatants.get(source.id) !== source || combat.combatants.get(enemy.id) !== enemy
         || !party(source) || !hostile(enemy) || !conscious(source) || !conscious(enemy)
         || source.token.parent !== enemy.token.parent) throw new Error("These combatants cannot resolve Taunt.");
-    checkTauntUse(flag(combat, "taunts"), source.id, requestId, round, mode);
+    checkTauntUse(flag(combat, "taunts"), requestId);
   }
   validate();
   if (attempts.has(key)) throw new Error("A Taunt request is already being resolved for this character.");
   attempts.add(key);
   try {
-    const result = await resolveUse();
-    if (!result) return null;
+    if (!await resolveUse()) return false;
     await enqueue(combat, async () => {
       validate();
-      const sourceTurn = combat.turns.findIndex(c => c.id === source.id);
-      if (sourceTurn < 0) throw new Error("The character is no longer in initiative.");
       const state = recordTaunt(flag(combat, "taunts"), {
-        sourceId: source.id, enemyId: enemy.id, requestId, round, failed: result.failed, mode,
-        expiresRound: turn < sourceTurn ? round : round + 1
+        sourceId: source.id, enemyId: enemy.id, requestId, round
       });
       await combat.setFlag(ID, "taunts", state);
     });
-    return result;
+    return true;
   } finally { attempts.delete(key); }
 }
 
@@ -342,8 +338,8 @@ Hooks.once("ready", () => {
   Hooks.on("combatStart", (combat, update) => {
     if (flag(combat, "enabled") == null) update[`flags.${ID}.enabled`] = true;
   });
-  const tauntApi = registerTauntRequests({attempt: attemptTaunt});
-  const api = {...tauntApi, view, enable, record, overrideTarget,
+  registerTauntRequests({attempt: attemptTaunt});
+  const api = {view, enable, record, overrideTarget,
     setDisplayClass(sourceId, classId) {
       const combat = game.combats.active;
       return enqueue(combat, async () => {
