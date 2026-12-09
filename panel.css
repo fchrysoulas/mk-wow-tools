@@ -1,59 +1,167 @@
 .mk-wow-threat .window-content {
   overflow: auto;
+  padding: .65rem;
+  max-height: 80vh;
 }
 
-.mk-threat-body, .mk-threat-form, .mk-threat-form fieldset {
+.mk-threat-body {
   display: grid;
-  gap: 0.5rem;
   align-content: start;
+  gap: .55rem;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
 
-.mk-threat-form {
-  padding-block: 0.5rem;
+.mk-threat-body p, .mk-threat-body h3 { margin: 0; }
+.mk-threat-body :is(label, select, details, section, form) { min-width: 0; }
+.mk-threat-body summary { cursor: pointer; }
+.mk-threat-body summary:focus-visible { outline: 2px solid #dcb973; outline-offset: -2px; }
+
+.mk-threat-classic, .mk-threat-overview {
+  border: 1px solid #786449;
+  background: #191b20;
+  color: #eee9dc;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px #34312c;
 }
 
-.mk-threat-form label {
-  display: grid;
-  grid-template-columns: minmax(7rem, 1fr) 2fr;
+.mk-threat-classic > label, .mk-threat-overview > h3 {
+  display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: .65rem;
+  padding: .45rem .65rem;
+  border-block-end: 1px solid #64533d;
+  background: linear-gradient(180deg, #39352e, #2c2926);
+  color: #ebd8a8;
 }
 
+.mk-threat-classic > label > span {
+  font-size: .75rem;
+  font-weight: 600;
+}
+
+.mk-threat-classic select {
+  flex: 1;
+  color-scheme: dark;
+  color: #fff3d4;
+  background-color: #222126;
+  border: 1px solid #665b49;
+  font-weight: 600;
+}
+
+.mk-threat-classic select option { background: #222126; color: #fff3d4; }
+.mk-threat-classic > div, .mk-threat-overview .mk-threat-standings { padding: .55rem .65rem; }
+.mk-threat-target { font-size: .875rem; overflow-wrap: anywhere; }
+.mk-threat-target > span, .mk-threat-target small { color: #d7c6a9; }
+.mk-threat-target strong { color: #fff7e2; }
+
+.mk-threat-scale {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .2rem .6rem;
+  margin: .45rem 0 .25rem;
+  color: #d6ccba;
+  font-size: .75rem;
+}
+
+.mk-threat-bars {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mk-threat-row {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(1.25em, auto) minmax(0, 1fr) auto minmax(3.1em, auto);
+  align-items: center;
+  column-gap: .3rem;
+  min-height: 1.65rem;
+  padding: .15rem .4rem;
+  background: #262831;
+  border: 1px solid #41424a;
+  color: #fff;
+  font-size: .85rem;
+  line-height: 1.15;
+  text-shadow: 0 1px 2px #121319;
+}
+
+.mk-threat-fill {
+  --mk-class-color: #98a1ac;
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mk-class-color) 45%, #22252b), color-mix(in srgb, var(--mk-class-color) 32%, #13161a));
+  box-shadow: inset 2px 0 var(--mk-class-color), inset 0 1px 0 #ffffff1a;
+  pointer-events: none;
+}
+
+.mk-threat-rank { text-align: center; color: #e4e0d9; }
+.mk-threat-name { overflow-wrap: anywhere; }
+.mk-threat-name small {
+  display: inline-block;
+  margin-inline-start: .35rem;
+  color: #ffe3a2;
+  font-size: .7rem;
+  font-weight: 700;
+}
+.mk-threat-percent, .mk-threat-score { text-align: end; }
+.mk-threat-own { border-color: #c8a667; }
+
+.mk-threat-overview { container-type: inline-size; }
+.mk-threat-overview > h3 { font-size: 1rem; }
+.mk-threat-overview details + details { border-block-start: 1px solid #4e493e; }
+.mk-threat-overview summary {
+  display: grid;
+  grid-template-columns: .5rem minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: .15rem .5rem;
+  align-items: baseline;
+  padding: .45rem .65rem;
+  list-style: none;
+}
+.mk-threat-overview summary::before {
+  content: "";
+  width: .4rem;
+  height: .4rem;
+  align-self: center;
+  border: solid #c1a06b;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+.mk-threat-overview details[open] summary::before { transform: rotate(135deg); }
+.mk-threat-overview summary > strong { overflow-wrap: anywhere; }
+.mk-threat-overview details[open] summary { background: #27282a; }
+.mk-threat-overview .mk-threat-scale { margin-top: 0; }
+@container (max-width: 22rem) {
+  .mk-threat-overview summary { grid-template-columns: .5rem minmax(0, 1fr); }
+  .mk-threat-overview summary .mk-threat-target { grid-column: 2; }
+}
+
+.mk-threat-hotbar { justify-self: start; font-size: .8rem; }
+.mk-threat-management { border-block-start: 1px solid currentColor; padding-block-start: .3rem; }
+.mk-threat-management > summary { padding-block: .2rem; font-weight: 600; }
+.mk-threat-controls, .mk-threat-form, .mk-threat-form fieldset, .mk-threat-enemy {
+  display: grid;
+  align-content: start;
+  gap: .45rem;
+}
+.mk-threat-controls { gap: .8rem; padding-block: .45rem; }
+.mk-threat-controls :is(h3, legend) { font-size: .95rem; }
+.mk-threat-controls label {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 1fr) minmax(0, 1.6fr);
+  align-items: center;
+  gap: .45rem;
+}
+.mk-threat-controls label[hidden] { display: none; }
 .mk-threat-form fieldset label {
   display: flex;
   flex-direction: row-reverse;
   justify-content: flex-end;
 }
-
-.mk-threat-form input[type="checkbox"], .mk-threat-form input[type="radio"] {
-  margin: 0;
-}
-
-.mk-threat-enemy h3 {
-  margin-block: 0.75rem 0.25rem;
-}
-
-.mk-threat-enemy table {
-  width: 100%;
-  margin: 0;
-}
-
-.mk-threat-enemy th, .mk-threat-enemy td {
-  padding: 0.25rem;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.mk-threat-enemy :is(th, td):nth-child(2) {
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-
-.mk-threat-own {
-  font-weight: bold;
-}
-
-.mk-threat-own small {
-  display: block;
-  font-weight: normal;
-}
+.mk-threat-controls :is(input[type="checkbox"], input[type="radio"]) { margin: 0; }

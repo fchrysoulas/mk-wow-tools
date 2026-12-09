@@ -17,57 +17,130 @@ function actionButton(caption, action) {
   return button;
 }
 
-function standings(enemy, setWitness, setTarget, spendTaunt) {
+function enemyControls(enemy, api, change) {
   const block = element("section");
   block.className = "mk-threat-enemy";
   block.append(element("h3", enemy.name));
-  if (setWitness) {
-    const witness = element("input");
-    witness.type = "checkbox";
-    witness.checked = enemy.witness !== false;
-    witness.addEventListener("change", () => setWitness(enemy.id, witness.checked));
-    const control = label("Witnesses heals", witness);
-    control.title = "Count this enemy when healing is recorded automatically.";
-    block.append(control);
-    const target = element("select");
-    target.append(new Option("Automatic (threat)", ""));
-    for (const entry of enemy.entries) target.append(new Option(entry.name, entry.id));
-    target.value = enemy.override ?? "";
-    target.addEventListener("change", () => setTarget(enemy.id, target.value));
-    const override = label("Overhead target", target);
-    override.title = "Use for reach, Taunt or an encounter tactic. Select Automatic to resume threat prediction.";
-    block.append(override);
-    if (enemy.pendingTaunt) block.append(actionButton("Spend Taunt after manual roll",
-      () => spendTaunt(enemy.id, enemy.pendingTaunt)));
+  const witness = element("input");
+  witness.type = "checkbox";
+  witness.checked = enemy.witness !== false;
+  witness.addEventListener("change", () => change(() => api.witness(enemy.id, witness.checked)));
+  const control = label("Witnesses heals", witness);
+  control.title = "Count this enemy when healing is recorded automatically.";
+  block.append(control);
+  const target = element("select");
+  target.append(new Option("Automatic (threat)", ""));
+  for (const entry of enemy.entries) target.append(new Option(entry.name, entry.id));
+  target.value = enemy.override ?? "";
+  target.addEventListener("change", () => change(() => api.overrideTarget(enemy.id, target.value)));
+  const override = label("Overhead target", target);
+  override.title = "Use for reach or an encounter tactic. Select Automatic to resume threat prediction.";
+  block.append(override);
+  if (enemy.pendingTaunt) block.append(actionButton("Spend Taunt after manual roll",
+    () => change(() => api.spendTaunt(enemy.id, enemy.pendingTaunt))));
+  return block;
+}
+
+function nextAttack(enemy) {
+  const line = element("span");
+  line.className = "mk-threat-target";
+  line.append(element("span", "Next attack → "), element("strong", enemy.targetLabel));
+  if (enemy.targetReason && enemy.targetLabel !== "Target unknown") {
+    line.append(element("small", " · " + enemy.targetReason));
   }
+  return line;
+}
+
+function standings(enemy) {
+  const block = element("div");
+  block.className = "mk-threat-standings";
   const rows = [...enemy.entries].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-  if (!rows.length) {
-    block.append(element("p", "No threat recorded."));
-    return block;
-  }
-  const table = element("table");
-  const head = table.createTHead().insertRow();
-  for (const column of ["Rank", "Combatant", "Threat", "% of top"]) {
-    const header = element("th", column);
-    header.scope = "col";
-    head.append(header);
-  }
-  const body = table.createTBody();
-  const top = rows[0].score;
+  const top = rows[0]?.score ?? 0;
+  if (!top && enemy.targetLabel !== "No threat yet") block.append(element("p", "No visible threat yet"));
+  if (!rows.length) return block;
+  const scale = element("div");
+  scale.className = "mk-threat-scale";
+  scale.append(element("span", "Threat"), element("span", "Points · % of visible leader"));
+  const list = element("ol");
+  list.className = "mk-threat-bars";
+  list.setAttribute("aria-label", "Threat standings for " + enemy.name);
   let rank = 0;
   for (const [index, entry] of rows.entries()) {
     if (!index || entry.score !== rows[index - 1].score) rank = index + 1;
-    const row = body.insertRow();
-    const percent = top > 0 ? Math.round(entry.score * 100 / top) : 0;
-    for (const cell of [entry.score ? rank : "—", entry.name, entry.score, percent + "%"]) {
-      row.insertCell().textContent = cell;
-    }
-    if (entry.isMine) {
-      row.classList.add("mk-threat-own");
-      row.cells[1].append(element("small", "Your character"));
-    }
+    const percent = top > 0 ? entry.score * 100 / top : 0;
+    const row = element("li");
+    row.className = entry.isMine ? "mk-threat-row mk-threat-own" : "mk-threat-row";
+    row.dataset.sourceId = entry.id;
+    const fill = element("span");
+    fill.className = "mk-threat-fill";
+    fill.setAttribute("aria-hidden", "true");
+    fill.style.width = percent + "%";
+    if (/^#[0-9a-f]{6}$/i.test(entry.color)) fill.style.setProperty("--mk-class-color", entry.color);
+    const placement = element("span", entry.score ? rank : "—");
+    placement.className = "mk-threat-rank";
+    const name = element("span", entry.name);
+    name.className = "mk-threat-name";
+    name.title = entry.name;
+    if (entry.isMine) name.append(" ", element("small", "You"));
+    const score = element("span", entry.score.toLocaleString());
+    score.className = "mk-threat-score";
+    let percentageLabel = Math.round(percent) + "%";
+    if (percent > 0 && percent < 0.5) percentageLabel = "<1%";
+    if (percent >= 99.5 && percent < 100) percentageLabel = ">99%";
+    const relative = element("span", percentageLabel);
+    relative.className = "mk-threat-percent";
+    row.append(fill, placement, name, score, relative);
+    list.append(row);
   }
-  block.append(table);
+  block.append(scale, list);
+  return block;
+}
+
+function classicMeter(enemies, draft) {
+  const block = element("section");
+  block.className = "mk-threat-classic";
+  const picker = element("select");
+  picker.name = "enemyFocus";
+  for (const enemy of enemies) picker.append(new Option(enemy.name, enemy.id));
+  const focused = enemies.find(enemy => enemy.id === draft.focus) ?? enemies[0];
+  picker.value = focused.id;
+  const header = label("Enemy", picker);
+  const readings = element("div");
+  function show(enemy) {
+    draft.focus = enemy.id;
+    readings.replaceChildren(nextAttack(enemy), standings(enemy));
+  }
+  show(focused);
+  picker.addEventListener("change", () => show(enemies.find(enemy => enemy.id === picker.value)));
+  block.append(header, readings);
+  return block;
+}
+
+function disclosure(summary, open, onToggle) {
+  const details = element("details");
+  details.append(summary);
+  details.open = open;
+  details.addEventListener("toggle", () => {
+    if (details.isConnected) onToggle(details.open);
+  });
+  return details;
+}
+
+function encounterOverview(enemies, draft) {
+  const block = element("section");
+  block.className = "mk-threat-overview";
+  block.append(element("h3", "Encounter overview"));
+  for (const enemy of enemies) {
+    const summary = element("summary");
+    summary.append(element("strong", enemy.name), nextAttack(enemy));
+    const details = disclosure(summary, draft.expanded.has(enemy.id), open => {
+      if (open) draft.expanded.add(enemy.id);
+      else draft.expanded.delete(enemy.id);
+    });
+    details.dataset.enemyId = enemy.id;
+    details.append(standings(enemy));
+    block.append(details);
+  }
   return block;
 }
 
@@ -75,6 +148,7 @@ function recordControls(api, view, draft, change) {
   const form = element("form");
   form.className = "mk-threat-form";
   const source = element("select");
+  source.name = "source";
   for (const actor of view.sources) source.append(new Option(actor.name, actor.id));
   if (view.sources.some(actor => actor.id === draft.source)) source.value = draft.source;
   const kind = element("select");
@@ -87,12 +161,22 @@ function recordControls(api, view, draft, change) {
   const targets = element("fieldset");
   const toggle = element("input");
   toggle.type = "checkbox";
+  const classPicker = element("select");
+  classPicker.name = "displayClass";
+  const displayClass = label("Meter class color", classPicker);
+  classPicker.addEventListener("change", () => change(() => api.setDisplayClass(source.value, classPicker.value)));
   const submit = element("button", "Record threat");
   submit.type = "submit";
   function showSource() {
     draft.source = source.value;
-    toggle.checked = Boolean(view.sources.find(actor => actor.id === source.value)?.tank);
+    const actor = view.sources.find(actor => actor.id === source.value);
+    toggle.checked = Boolean(actor?.tank);
     toggle.disabled = !source.value;
+    const options = actor?.classOptions ?? [];
+    displayClass.hidden = options.length < 2;
+    classPicker.replaceChildren(new Option("Automatic", ""));
+    for (const option of options) classPicker.append(new Option(option.label, option.id));
+    classPicker.value = actor?.displayClass ?? "";
   }
   function showTargets() {
     const single = kind.value === "damage";
@@ -135,7 +219,7 @@ function recordControls(api, view, draft, change) {
     });
   });
   submit.disabled = !source.value || !view.enemies.length;
-  form.append(element("h3", "Manual entry"), label("Combatant", source), label("Tank mode", toggle), label("Event", kind),
+  form.append(element("h3", "Manual entry"), label("Combatant", source), displayClass, label("Tank mode", toggle), label("Event", kind),
     label("Amount", amount), targets, submit);
   return form;
 }
@@ -149,7 +233,7 @@ export function registerPanel(api) {
       id: "mk-wow-threat-panel",
       classes: ["mk-wow-threat"],
       window: {title: "Threat tracker", resizable: true},
-      position: {width: 440, height: 560}
+      position: {width: 360, height: "auto"}
     };
 
     pending = false;
@@ -178,31 +262,40 @@ export function registerPanel(api) {
       const view = api.view();
       const key = encounterKey();
       displayedState = JSON.stringify([key, view]);
-      body.append(actionButton("Add Taunt to hotbar", () => this.change(() => api.installTauntMacro())));
+      const hotbar = actionButton("Add Taunt to hotbar", () => this.change(() => api.installTauntMacro()));
+      hotbar.className = "mk-threat-hotbar";
       if (this.combatKey !== key) {
         this.combatKey = key;
-        this.draft = {source: "", kind: "damage", amount: "", targets: new Set()};
+        this.draft = {source: "", kind: "damage", amount: "", targets: new Set(), focus: "",
+          expanded: new Set(), management: false};
       }
       if (!view.active) {
-        body.append(element("p", "An active encounter is required on this scene."));
+        body.append(element("p", "An active encounter is required on this scene."), hotbar);
         return body;
-      }
-      if (view.isGM) {
-        body.append(actionButton(view.enabled ? "Disable encounter threat" : "Enable encounter threat",
-          () => this.change(() => api.enable(!view.enabled))));
       }
       if (!view.enabled) {
         body.append(element("p", "Threat tracking is off for this encounter."));
+        if (view.isGM) body.append(actionButton("Enable encounter threat", () => this.change(() => api.enable(true))));
+        body.append(hotbar);
         return body;
       }
-      if (view.isGM) {
-        body.append(recordControls(api, view, this.draft, mutate => this.change(mutate)));
-      }
       if (!view.enemies.length) body.append(element("p", "No visible enemies in this encounter."));
-      const setWitness = view.isGM ? (enemyId, value) => this.change(() => api.witness(enemyId, value)) : null;
-      const setTarget = (enemyId, targetId) => this.change(() => api.overrideTarget(enemyId, targetId));
-      const spendTaunt = (enemyId, id) => this.change(() => api.spendTaunt(enemyId, id));
-      for (const enemy of view.enemies) body.append(standings(enemy, setWitness, setTarget, spendTaunt));
+      else if (view.gmViewer || view.isGM) body.append(encounterOverview(view.enemies, this.draft));
+      else body.append(classicMeter(view.enemies, this.draft));
+      if (view.isGM) {
+        const change = mutate => this.change(mutate);
+        const manage = disclosure(element("summary", "Manage encounter"), this.draft.management,
+          open => { this.draft.management = open; });
+        manage.className = "mk-threat-management";
+        const controls = element("div");
+        controls.className = "mk-threat-controls";
+        controls.append(recordControls(api, view, this.draft, change));
+        for (const enemy of view.enemies) controls.append(enemyControls(enemy, api, change));
+        controls.append(actionButton("Disable encounter threat", () => change(() => api.enable(false))));
+        manage.append(controls);
+        body.append(manage);
+      }
+      body.append(hotbar);
       return body;
     }
 
@@ -213,7 +306,7 @@ export function registerPanel(api) {
     }
   }
 
-  const panel = new ThreatPanel();
+  const panel = new ThreatPanel({position: {width: game.user.isGM ? 460 : 360}});
   const open = () => panel.render({force: true});
   Hooks.on("renderCombatTracker", (_app, html) => {
     if (html.querySelector(".mk-wow-threat-open")) return;
@@ -235,6 +328,7 @@ export function registerPanel(api) {
   }
   for (const event of ["createCombat", "updateCombat", "deleteCombat", "createCombatant",
     "updateCombatant", "deleteCombatant", "createToken", "updateToken", "deleteToken",
-    "updateActor", "updateUser", "canvasReady", "sightRefresh"]) Hooks.on(event, refresh);
+    "updateActor", "createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect",
+    "deleteActiveEffect", "updateUser", "userConnected", "canvasReady", "visibilityRefresh", "sightRefresh"]) Hooks.on(event, refresh);
   return {open, refresh};
 }

@@ -50,6 +50,25 @@ test("module entry point routes native impacts into the enabled combat and expos
   assert.equal(api.view().enabled, false);
   await api.enable(true);
   await api.tank(warrior.id, true);
+  await t.test("the active GM can choose and clear a multiclass character's bar color", async () => {
+    const stored = new Map();
+    Object.assign(warrior.actor, {
+      items: [
+        {id: "fighter", type: "class", name: "Fighter", system: {levels: 3}},
+        {id: "rogue", type: "class", name: "Rogue", system: {levels: 1}}
+      ],
+      getFlag: (_scope, k) => stored.get(k),
+      setFlag: async (_scope, k, v) => stored.set(k, v),
+      unsetFlag: async (_scope, k) => stored.delete(k)
+    });
+    const warriorRow = () => api.view().enemies[0].entries.find(row => row.id === warrior.id);
+    const automatic = warriorRow().color;
+    await api.setDisplayClass(warrior.id, "rogue");
+    assert.equal(warriorRow().color, "#FFF468");
+    await assert.rejects(api.setDisplayClass(warrior.id, "missing"), /class on this character/);
+    await api.setDisplayClass(warrior.id, "");
+    assert.equal(warriorRow().color, automatic);
+  });
 
   async function applied(source, recipient, signed, id, card) {
     const speaker = {scene: "scene", token: source.id, actor: source.id};
@@ -66,6 +85,8 @@ test("module entry point routes native impacts into the enabled combat and expos
   }
   const score = (enemy, source) => api.view().enemies.find(c => c.id === enemy.id)
     .entries.find(c => c.id === source.id).score;
+  const bossMeter = () => api.view().enemies.find(c => c.id === boss.id);
+  assert.equal(bossMeter().targetLabel, "No threat yet");
   await Promise.all([
     applied(warrior, boss, 7, "retry", "swing1"),
     applied(warrior, boss, 3, "new", "swing2"),
@@ -83,6 +104,14 @@ test("module entry point routes native impacts into the enabled combat and expos
   assert.equal(label(boss), "Target: warrior", "incumbent retains the tie");
   await api.overrideTarget(boss.id, priest.id);
   assert.equal(label(boss), "Target: priest");
+  assert.equal(bossMeter().targetReason, "GM override");
+  priest.hidden = true;
+  game.user = player;
+  assert.equal(bossMeter().targetLabel, "Target unknown");
+  assert.equal(bossMeter().targetReason, "");
+  assert.deepEqual(bossMeter().entries.map(e => e.id), [warrior.id]);
+  game.user = gm;
+  priest.hidden = false;
   await api.overrideTarget(boss.id, "");
   await api.witness(add.id, false);
   await applied(priest, warrior, -4, "new", "heal2");
@@ -102,6 +131,11 @@ test("module entry point routes native impacts into the enabled combat and expos
   assert.deepEqual(api.view().enemies.map(c => c.id), [boss.id]);
   assert.equal(api.view().enemies[0].entries.find(c => c.id === priest.id).isMine, true);
   await assert.rejects(api.enable(false), /active GM/);
+  await assert.rejects(api.setDisplayClass(priest.id, ""), /active GM/);
+  game.user = {id: "other-gm", isGM: true};
+  assert.equal(api.view().gmViewer, true);
+  assert.equal(api.view().isGM, false, "secondary GMs can inspect the overview");
+  game.user = player;
 
   await t.test("turn starts select the caption target for the active GM, including overrides and unresolved turns", async () => {
     const scene = {};
@@ -137,10 +171,15 @@ test("module entry point routes native impacts into the enabled combat and expos
     combat.turns = contents;
     flags.set("taunts", {pending: {[boss.id]: {id: "challenge", sourceId: warrior.id, round: 3}}});
     assert.equal(label(boss), "Target: warrior");
+    assert.equal(bossMeter().targetLabel, warrior.name);
+    assert.equal(bossMeter().targetReason, "Taunt");
+    assert.equal(bossMeter().entries[0].id, priest.id, "the threat leader stays on top during Taunt");
     await api.spendTaunt(boss.id, "old-challenge");
     assert.equal(label(boss), "Target: warrior", "a late roll cannot consume a newer Taunt");
     await api.spendTaunt(boss.id, "challenge");
     assert.equal(label(boss), "Target: priest");
+    assert.equal(bossMeter().targetLabel, priest.name);
+    assert.equal(bossMeter().targetReason, "");
     assert.deepEqual(selections.at(-1), [priest.token.id]);
     assert.equal(score(boss, priest), 22);
     // A class ability resolved off-turn before its owner's initiative can

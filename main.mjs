@@ -2,6 +2,7 @@ import { registerApplicationHooks } from "./application.mjs";
 import { applyEvent } from "./ledger.mjs";
 import { registerPanel } from "./panel.mjs";
 import { predictTarget } from "./prediction.mjs";
+import { meterClass } from "./meter-classes.mjs";
 import { registerOverhead } from "./overhead.mjs";
 import { registerTauntRequests } from "./taunt-request.mjs";
 import { registerTauntAttacks } from "./taunt-attacks.mjs";
@@ -51,12 +52,20 @@ function threatTarget(combat, enemy, {includeTaunt = true} = {}) {
   const candidates = targetIds(combat, enemy);
   const preferred = predictTarget(scores, candidates, ledger?.leaders?.[enemy.id]);
   const override = flag(combat, "overrides")?.[enemy.id];
-  let id = candidates.includes(override) ? override : preferred.id;
+  let id = preferred.id;
+  let reason = "";
+  if (candidates.includes(override)) {
+    id = override;
+    reason = "GM override";
+  }
   if (includeTaunt) {
     const taunt = activeTaunt(combat, enemy.id, flag(combat, "taunts"));
-    if (taunt && candidates.includes(taunt.sourceId)) id = taunt.sourceId;
+    if (taunt && candidates.includes(taunt.sourceId)) {
+      id = taunt.sourceId;
+      reason = "Taunt";
+    }
   }
-  return {target: combat.combatants.get(id), tied: preferred.tied, scores};
+  return {target: combat.combatants.get(id), reason, tied: preferred.tied, scores};
 }
 
 const attempts = new Set();
@@ -164,43 +173,59 @@ async function targetOnTurnStart(combat, previous, current) {
   canvas.tokens.setTargets(tokenId ? [tokenId] : [], {mode: "replace"});
 }
 
+// Resolve against the full ledger first. A concealed winner must never
+// promote a visible runner-up or reveal which effect chose the winner.
+function describeTarget(combat, enemy) {
+  const {target, reason, tied, scores} = threatTarget(combat, enemy);
+  if (target && visible(target)) return {name: target.name, reason};
+  if (target) return {status: "Target unknown"};
+  if (tied) return {status: "Threat tied"};
+  return {status: Object.values(scores ?? {}).some(value => value > 0) ? "No eligible target" : "No threat yet"};
+}
+
 export function overheadLabels() {
   const labels = new Map();
   const combat = game.combats.active;
   if (!combat?.started || !flag(combat, "enabled")) return labels;
   const participants = combatants(combat);
   for (const enemy of participants.filter(c => hostile(c) && conscious(c) && visible(c))) {
-    const {target, tied, scores} = threatTarget(combat, enemy);
-    // Choose from the full ledger before filtering what the viewer may see.
-    // Never substitute a visible runner-up or reveal a concealed name.
-    let caption = Object.values(scores ?? {}).some(value => value > 0) ? "No eligible target" : "No threat yet";
-    if (tied) caption = "Threat tied";
-    if (target) caption = visible(target) ? `Target: ${target.name}` : "Target unknown";
-    labels.set(enemy.token.uuid, caption);
+    const target = describeTarget(combat, enemy);
+    labels.set(enemy.token.uuid, target.status ?? `Target: ${target.name}`);
   }
   return labels;
 }
 
 function view() {
   const combat = game.combats.active;
-  const data = { active: !!combat, enabled: false, enemies: [], sources: [], isGM: writer() };
+  const data = { active: !!combat, enabled: false, enemies: [], sources: [], isGM: writer(), gmViewer: game.user.isGM };
   if (!combat) return data;
   data.enabled = !!flag(combat, "enabled");
   if (!data.enabled) return data;
   const participants = combatants(combat).filter(visible);
   const tanks = flag(combat, "tanks") ?? {};
   const scores = flag(combat, "ledger")?.scores ?? {};
-  data.sources = participants.filter(party).map(c => ({
-    id: c.id, name: c.name, tank: tanks[c.id] === true, isMine: !game.user.isGM && !!c.actor?.isOwner
-  }));
-  data.enemies = participants.filter(hostile).map(c => ({
-    id: c.id, name: c.name, witness: flag(combat, "witnesses")?.[c.id] !== false,
-    override: data.isGM ? flag(combat, "overrides")?.[c.id] : null,
-    pendingTaunt: data.isGM ? activeTaunt(combat, c.id, flag(combat, "taunts"))?.id : null,
-    entries: data.sources.map(source => ({
-      id: source.id, name: source.name, isMine: source.isMine, score: scores[c.id]?.[source.id] ?? 0
-    })).sort((a, b) => b.score - a.score)
-  }));
+  data.sources = participants.filter(party).map(c => {
+    const {color, classOptions, displayClass} = meterClass(c.actor);
+    return {
+      id: c.id, name: c.name, tank: tanks[c.id] === true, isMine: !game.user.isGM && !!c.actor?.isOwner,
+      color, ...(data.isGM ? {classOptions, displayClass} : {})
+    };
+  });
+  data.enemies = participants.filter(hostile).map(c => {
+    let target;
+    if (!combat.started) target = {status: "Combat not started"};
+    else if (!conscious(c)) target = {status: c.defeated || c.isDefeated ? "Defeated" : "Unconscious"};
+    else target = describeTarget(combat, c);
+    return {
+      id: c.id, name: c.name, witness: flag(combat, "witnesses")?.[c.id] !== false,
+      targetLabel: target.status ?? target.name, targetReason: target.reason ?? "",
+      override: data.isGM ? flag(combat, "overrides")?.[c.id] : null,
+      pendingTaunt: data.isGM ? activeTaunt(combat, c.id, flag(combat, "taunts"))?.id : null,
+      entries: data.sources.map(source => ({
+        id: source.id, name: source.name, isMine: source.isMine, color: source.color, score: scores[c.id]?.[source.id] ?? 0
+      })).sort((a, b) => b.score - a.score)
+    };
+  });
   return data;
 }
 
@@ -301,6 +326,18 @@ Hooks.once("ready", () => {
   if (game.system.id !== "dnd5e") return;
   const tauntApi = registerTauntRequests({attempt: attemptTaunt});
   const api = {...tauntApi, view, enable, record, overrideTarget,
+    setDisplayClass(sourceId, classId) {
+      const combat = game.combats.active;
+      return enqueue(combat, async () => {
+        const source = combat.combatants.get(sourceId);
+        if (!source || !party(source)) throw new Error("Choose a participating character.");
+        if (classId === "") return source.actor.unsetFlag(ID, "displayClass");
+        if (!meterClass(source.actor).classOptions.some(option => option.id === classId)) {
+          throw new Error("Choose a class on this character's sheet.");
+        }
+        await source.actor.setFlag(ID, "displayClass", classId);
+      });
+    },
     spendTaunt(enemyId, id) {
       const combat = game.combats.active;
       const enemy = combat?.combatants.get(enemyId);

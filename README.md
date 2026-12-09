@@ -1,15 +1,23 @@
 # MK WoW Tools
 
-**v0.5.0 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
+**v0.6.0 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
 
-Track damage and healing threat during a combat. Each hostile combatant has a separate table of characters and player-owned pets. Players see their own entries marked, each score, its rank and its percentage of the highest visible score. Equal scores share a rank. The GM chooses the actual target, including ties, reach, Taunt and encounter-specific tactics.
+Track damage and healing threat for each enemy in combat. Players see a **Classic target meter** for one enemy. GMs see an **Encounter overview** with the next target for each enemy and expandable party standings.
 
 ## Install and start
 
 1. In Foundry Setup, open **Add-on Modules → Install Module**, paste the [manifest URL](https://github.com/fchrysoulas/mk-wow-tools/releases/latest/download/module.json) into **Manifest URL**, and click **Install**. Enable **MK WoW Tools** in the D&D 5e world's **Manage Modules** dialog.
 2. Add party tokens and hostile enemy tokens to the same combat and start it. Open **Active encounter threat** in the Combat Tracker. As the active GM, select **Enable encounter threat**. Players can open the same panel to follow their standings.
-3. Use the combatant selector and **Tank mode** for a Warrior in Defensive Stance or a Death Knight in Blood Presence. Toggle it as the character changes stance. In each enemy's table, set **Witnesses heals** according to whether the enemy can perceive the heal and its source. Newly added hostile combatants start with zero scores and witnessing enabled.
+3. Use the GM management controls to select a combatant and toggle **Tank mode** for a Warrior in Defensive Stance or a Death Knight in Blood Presence. In the enemy controls, set **Witnesses heals** according to whether the enemy can perceive the heal and its source. Newly added hostile combatants start with zero scores and witnessing enabled.
 4. Apply the damage or heal from its D&D 5e chat card to the intended token. Scores update after the HP change. The player panel shows enemies visible on that player’s canvas and combat tracker. Foundry stores scores by combatant ID on the Combat document.
+
+## Read the threat bars
+
+**Players.** Choose the boss or an add in the meter’s enemy picker. Your Foundry attack targets stay selected while you inspect a different enemy. Each row shows rank, combatant, threat points and percentage of the highest visible score for that enemy. Your characters carry a **You** label. Two characters tied for first can both show 100%.
+
+**GMs.** Read the boss and adds’ next targets in the overview. Expand an enemy to see its bars. The active GM can correct threat, change a target override or adjust which enemies witness healing. Multiclass characters can use a preferred class color in the GM controls. Pets and unrecognized classes use neutral bars.
+
+**Next attack.** A Warrior with 34 points can Taunt an enemy whose Rogue has 40. The Rogue’s bar stays at 100% and the Warrior’s at 85%, while the target line shows the Warrior and the Taunt. After the attack the meter returns to the current threat prediction or GM override. A hidden target reads **Target unknown** for a player who cannot see it.
 
 ## Player macro for Taunt
 
