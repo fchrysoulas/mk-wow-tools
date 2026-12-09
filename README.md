@@ -1,6 +1,6 @@
 # MK WoW Tools
 
-**v0.6.0 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
+**v0.6.1 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
 
 Track damage and healing threat for each enemy in combat. Players see a **Classic target meter** for one enemy. GMs see an **Encounter overview** with the next target for each enemy and expandable party standings.
 
@@ -13,7 +13,9 @@ Track damage and healing threat for each enemy in combat. Players see a **Classi
 
 ## Read the threat bars
 
-**Players.** Choose the boss or an add in the meter’s enemy picker. Your Foundry attack targets stay selected while you inspect a different enemy. Each row shows rank, combatant, threat points and percentage of the highest visible score for that enemy. Your characters carry a **You** label. Two characters tied for first can both show 100%.
+**Players.** Target the boss or an add on the canvas. The Classic meter follows your most recently targeted visible enemy in the encounter, including when you open it with a target already selected. If you remove that target, the meter follows the most recent remaining enemy. With no eligible target it keeps the last visible enemy you inspected. You can still use the dropdown to inspect another enemy until your enemy target changes. This leaves your attack targets selected. [Foundry targeting hook](https://foundryvtt.com/api/v14/functions/hookEvents.targetToken.html)
+
+Each row shows rank, combatant, threat points and percentage of the highest visible score for that enemy. Your characters carry a **You** label. Two characters tied for first can both show 100%.
 
 **GMs.** Read the boss and adds’ next targets in the overview. Expand an enemy to see its bars. The active GM can correct threat, change a target override or adjust which enemies witness healing. Multiclass characters can use a preferred class color in the GM controls. Pets and unrecognized classes use neutral bars.
 

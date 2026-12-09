@@ -96,15 +96,19 @@ function standings(enemy) {
   return block;
 }
 
-function classicMeter(enemies, draft) {
+function classicMeter({enemies, targetedEnemyId}, draft) {
   const block = element("section");
   block.className = "mk-threat-classic";
   const picker = element("select");
   picker.name = "enemyFocus";
   for (const enemy of enemies) picker.append(new Option(enemy.name, enemy.id));
+  // A dropdown choice survives ledger updates until the player's target changes.
+  if (targetedEnemyId && targetedEnemyId !== draft.followedEnemy) draft.focus = targetedEnemyId;
+  draft.followedEnemy = targetedEnemyId;
   const focused = enemies.find(enemy => enemy.id === draft.focus) ?? enemies[0];
   picker.value = focused.id;
   const header = label("Enemy", picker);
+  picker.title = "Follows your most recently targeted enemy. Choose here to inspect another.";
   const readings = element("div");
   function show(enemy) {
     draft.focus = enemy.id;
@@ -281,7 +285,7 @@ export function registerPanel(api) {
       }
       if (!view.enemies.length) body.append(element("p", "No visible enemies in this encounter."));
       else if (view.gmViewer || view.isGM) body.append(encounterOverview(view.enemies, this.draft));
-      else body.append(classicMeter(view.enemies, this.draft));
+      else body.append(classicMeter(view, this.draft));
       if (view.isGM) {
         const change = mutate => this.change(mutate);
         const manage = disclosure(element("summary", "Manage encounter"), this.draft.management,
@@ -307,7 +311,10 @@ export function registerPanel(api) {
   }
 
   const panel = new ThreatPanel({position: {width: game.user.isGM ? 460 : 360}});
-  const open = () => panel.render({force: true});
+  const open = () => {
+    if (!panel.rendered && panel.draft) panel.draft.followedEnemy = null;
+    return panel.render({force: true});
+  };
   Hooks.on("renderCombatTracker", (_app, html) => {
     if (html.querySelector(".mk-wow-threat-open")) return;
     const button = actionButton("Active encounter threat", open);
@@ -326,6 +333,9 @@ export function registerPanel(api) {
       if (JSON.stringify([encounterKey(), api.view()]) !== displayedState) panel.render();
     });
   }
+  Hooks.on("targetToken", user => {
+    if (!game.user.isGM && user.id === game.user.id) refresh();
+  });
   for (const event of ["createCombat", "updateCombat", "deleteCombat", "createCombatant",
     "updateCombatant", "deleteCombatant", "createToken", "updateToken", "deleteToken",
     "updateActor", "createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect",

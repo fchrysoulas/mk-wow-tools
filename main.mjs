@@ -211,7 +211,18 @@ function view() {
       color, ...(data.isGM ? {classOptions, displayClass} : {})
     };
   });
-  data.enemies = participants.filter(hostile).map(c => {
+  const enemies = participants.filter(hostile);
+  if (!game.user.isGM) {
+    // Foundry keeps targets in selection order. Match the exact scene token
+    // against visible combatants, including distinct copies of one actor.
+    const enemyByToken = new Map(enemies.map(c => [c.token.uuid, c.id]));
+    data.targetedEnemyId = null;
+    for (const token of game.user.targets ?? []) {
+      const enemyId = enemyByToken.get(token.document.uuid);
+      if (enemyId) data.targetedEnemyId = enemyId;
+    }
+  }
+  data.enemies = enemies.map(c => {
     let target;
     if (!combat.started) target = {status: "Combat not started"};
     else if (!conscious(c)) target = {status: c.defeated || c.isDefeated ? "Defeated" : "Unconscious"};

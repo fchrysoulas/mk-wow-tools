@@ -50,6 +50,23 @@ test("module entry point routes native impacts into the enabled combat and expos
   assert.equal(api.view().enabled, false);
   await api.enable(true);
   await api.tank(warrior.id, true);
+  await t.test("the Classic meter follows the player's latest visible enemy token in this encounter", () => {
+    game.user = player;
+    const bossTarget = {document: boss.token};
+    const addTarget = {document: add.token};
+    player.targets = new Set([bossTarget, addTarget, {document: priest.token},
+      {document: {uuid: "Scene.other.Token.add"}}]);
+    assert.equal(api.view().targetedEnemyId, add.id);
+    add.hidden = true;
+    assert.equal(api.view().targetedEnemyId, boss.id);
+    add.hidden = false;
+    player.targets.delete(addTarget);
+    assert.equal(api.view().targetedEnemyId, boss.id);
+    player.targets.delete(bossTarget);
+    assert.equal(api.view().targetedEnemyId, null);
+    game.user = gm;
+    assert.equal(api.view().targetedEnemyId, undefined);
+  });
   await t.test("the active GM can choose and clear a multiclass character's bar color", async () => {
     const stored = new Map();
     Object.assign(warrior.actor, {
