@@ -336,9 +336,33 @@ export function registerPanel(api) {
   Hooks.on("targetToken", user => {
     if (!game.user.isGM && user.id === game.user.id) refresh();
   });
-  for (const event of ["createCombat", "updateCombat", "deleteCombat", "createCombatant",
+  // React to committed encounter changes on each client. Remember the transition
+  // even when a player dismisses the window, so a turn or score update won't reopen it.
+  let startedCombat = null;
+  let tracked = false;
+  let windowUpdate = Promise.resolve();
+  async function syncCombatWindow() {
+    const combat = game.combats.active;
+    const id = combat?.started ? combat.id : null;
+    const enabled = !!(id && combat.getFlag("mk-wow-tools", "enabled"));
+    if (id === startedCombat && enabled === tracked) return;
+    if (enabled) await open();
+    else if (startedCombat !== null && panel.rendered) await panel.close();
+    startedCombat = id;
+    tracked = enabled;
+  }
+  function onEncounterChange() {
+    if (game.user.isGM) return refresh();
+    windowUpdate = windowUpdate.then(syncCombatWindow).then(refresh).catch(error => {
+      console.error("MK WoW Tools | Could not update the Classic threat meter", error);
+    });
+    return windowUpdate;
+  }
+  for (const event of ["createCombat", "updateCombat", "deleteCombat", "canvasReady"]) Hooks.on(event, onEncounterChange);
+  onEncounterChange();
+  for (const event of ["createCombatant",
     "updateCombatant", "deleteCombatant", "createToken", "updateToken", "deleteToken",
     "updateActor", "createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect",
-    "deleteActiveEffect", "updateUser", "userConnected", "canvasReady", "visibilityRefresh", "sightRefresh"]) Hooks.on(event, refresh);
+    "deleteActiveEffect", "updateUser", "userConnected", "visibilityRefresh", "sightRefresh"]) Hooks.on(event, refresh);
   return {open, refresh};
 }

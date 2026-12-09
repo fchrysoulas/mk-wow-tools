@@ -1,17 +1,19 @@
 # MK WoW Tools
 
-**v0.6.1 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
+**v0.6.2 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
 
 Track damage and healing threat for each enemy in combat. Players see a **Classic target meter** for one enemy. GMs see an **Encounter overview** with the next target for each enemy and expandable party standings.
 
 ## Install and start
 
 1. In Foundry Setup, open **Add-on Modules → Install Module**, paste the [manifest URL](https://github.com/fchrysoulas/mk-wow-tools/releases/latest/download/module.json) into **Manifest URL**, and click **Install**. Enable **MK WoW Tools** in the D&D 5e world's **Manage Modules** dialog.
-2. Add party tokens and hostile enemy tokens to the same combat and start it. Open **Active encounter threat** in the Combat Tracker. As the active GM, select **Enable encounter threat**. Players can open the same panel to follow their standings.
+2. Add party tokens and hostile enemies to the same combat. As the active GM, open **Active encounter threat** in the Combat Tracker and select **Enable encounter threat**. When you start combat, the players’ Classic meters open automatically. You can also enable threat during a fight.
 3. Use the GM management controls to select a combatant and toggle **Tank mode** for a Warrior in Defensive Stance or a Death Knight in Blood Presence. In the enemy controls, set **Witnesses heals** according to whether the enemy can perceive the heal and its source. Newly added hostile combatants start with zero scores and witnessing enabled.
 4. Apply the damage or heal from its D&D 5e chat card to the intended token. Scores update after the HP change. The player panel shows enemies visible on that player’s canvas and combat tracker. Foundry stores scores by combatant ID on the Combat document.
 
 ## Read the threat bars
+
+**Combat window.** The Classic meter opens when a tracked combat starts, when the GM enables threat partway through a fight, or when a player joins a tracked fight in progress. It closes when the encounter ends or tracking is disabled. Players can dismiss it during combat and reopen it from **Combat Tracker → Active encounter threat**. Advancing turns leaves a dismissed meter closed. GMs open their overview manually. [Foundry combat controls](https://foundryvtt.com/article/combat/)
 
 **Players.** Target the boss or an add on the canvas. The Classic meter follows your most recently targeted visible enemy in the encounter, including when you open it with a target already selected. If you remove that target, the meter follows the most recent remaining enemy. With no eligible target it keeps the last visible enemy you inspected. You can still use the dropdown to inspect another enemy until your enemy target changes. This leaves your attack targets selected. [Foundry targeting hook](https://foundryvtt.com/api/v14/functions/hookEvents.targetToken.html)
 
