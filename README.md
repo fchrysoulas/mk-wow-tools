@@ -1,6 +1,6 @@
 # MK WoW Tools
 
-**v0.4.0 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
+**v0.5.0 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
 
 Track damage and healing threat during a combat. Each hostile combatant has a separate table of characters and player-owned pets. Players see their own entries marked, each score, its rank and its percentage of the highest visible score. Equal scores share a rank. The GM chooses the actual target, including ties, reach, Taunt and encounter-specific tactics.
 
@@ -11,17 +11,19 @@ Track damage and healing threat during a combat. Each hostile combatant has a se
 3. Use the combatant selector and **Tank mode** for a Warrior in Defensive Stance or a Death Knight in Blood Presence. Toggle it as the character changes stance. In each enemy's table, set **Witnesses heals** according to whether the enemy can perceive the heal and its source. Newly added hostile combatants start with zero scores and witnessing enabled.
 4. Apply the damage or heal from its D&D 5e chat card to the intended token. Scores update after the HP change. The player panel shows enemies visible on that player’s canvas and combat tracker. Foundry stores scores by combatant ID on the Combat document.
 
-## Player macro for Warrior Taunt
+## Player macro for Taunt
 
-1. In the Combat Tracker, open **Active encounter threat** and click **Add Taunt to hotbar**. The GM enables threat for the encounter.
-2. On your Warrior's turn, select your token, target one enemy within 30 feet, and click **Warrior Taunt** or enter `/mk-taunt` in chat. Taunt uses a Bonus Action and requires Warrior 3, defensive training and Defensive Stance. The enemy must be able to perceive you.
-3. The GM resolves the request. The enemy makes a Wisdom save against **8 + your Proficiency Bonus + your Strength modifier**. On a failed save, the enemy's next attack roll must target you if the attack can reach you from its current position. It can choose its movement and action. A hit or miss spends the effect, even when the tank is out of reach. Canceling the attack dialog preserves it.
+Any class can use **Taunt** to record a class ability that redirects an enemy’s next attack. The ability can come from the character sheet or a feature your GM handles at the table.
 
-The enemy's caption returns to its ordinary target after that roll. The module reads the latest threat totals, including damage or healing since Taunt was used. A standing GM target override still applies. Any unused Taunt expires at the start of the Warrior's next turn. After either save outcome, the Warrior can Taunt again at the start of their second subsequent turn. The macro grants zero threat points.
+1. With encounter threat enabled, open **Active encounter threat** in the Combat Tracker and click **Add Taunt to hotbar**. An existing stock **Warrior Taunt** macro keeps its hotbar slot.
+2. Resolve your ability using its own timing, range, cost, save and recharge. If it succeeds, select your token, target the affected enemy and click **Taunt**. Choose the class ability option and optionally enter its name. For example, a Death Knight who succeeds with **Dark Command** can type `/mk-taunt Dark Command` directly in chat.
+3. The active GM confirms the redirect. The enemy’s caption now shows your character. Its next attack roll must target you if legal from its position. A hit or miss spends the effect, including an attack against someone else when you are out of reach. Canceling the roll preserves the effect. An unused redirect expires at the start of your next turn.
 
-The active GM rolls the enemy's attack using a native D&D 5e Attack activity. Roll Multiattack swings individually. For a Reaction or uncertain reach, the GM adjudicates whether that attack can target the Warrior. Damage-only rolls, saving-throw effects and canceled attacks leave Taunt available. If an attack uses free-form dice or bypasses the native attack activity, click **Spend Taunt after manual roll** in that enemy's threat table after resolving the roll.
+**Warrior Taunt** also has an automated option. On your Warrior’s turn, select that option or type `/mk-taunt --warrior` before rolling the save. The GM confirms Warrior 3, defensive training, Defensive Stance, an available Bonus Action and a perceiving enemy within 30 feet. Foundry rolls the enemy’s Wisdom save against **8 + Proficiency Bonus + Strength modifier**. After either outcome, Warrior Taunt recharges at the start of the Warrior’s second subsequent turn.
 
-For an existing script macro, the command is:
+Taunt adds zero threat. After the attack, the enemy returns to its current threat leader or standing GM target override. Roll Multiattack swings individually with the native D&D 5e Attack activity. For a Reaction or uncertain reach, the GM adjudicates whether that attack can target the taunter. For free-form dice or an attack that bypasses the native activity, click **Spend Taunt after manual roll** in that enemy’s threat table after the roll.
+
+Existing script macros can open the same chooser.
 
 ```js
 await game.modules.get("mk-wow-tools").api.taunt();

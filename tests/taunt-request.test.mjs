@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { registerTauntRequests } from "../taunt-request.mjs";
 
-function setup() {
+function setup(macros = []) {
   const hooks = new Map(), messages = [], warnings = [], attempts = [], saves = [];
   const player = {id: "p", name: "Player", hotbar: {1: "keep"}};
   const gm = {id: "gm", name: "GM", isGM: true};
@@ -25,7 +25,7 @@ function setup() {
   player.targets = new Set([{document: enemy.token, isVisible: true}]);
   globalThis.canvas = {scene, ready: true, tokens: {controlled: [{document: source.token}]}};
   globalThis.CONST = {TOKEN_DISPOSITIONS: {HOSTILE: -1}};
-  globalThis.game = {users, user: player, combats: {active: combat}, macros: []};
+  globalThis.game = {users, user: player, combats: {active: combat}, macros};
   globalThis.Hooks = {on: (name, cb) => hooks.set(name, cb)};
   globalThis.ui = {notifications: {info() {}, warn(text) { warnings.push(text); }}};
   globalThis.foundry = {utils: {escapeHTML: String}, applications: {api: {DialogV2: {confirm: async () => true}}},
@@ -41,7 +41,7 @@ function setup() {
     }}}}};
   const api = registerTauntRequests({async attempt(input) {
     attempts.push(input);
-    return input.rollSave();
+    return input.resolveUse();
   }});
   const receive = (msg, originatingUser = player.id) => hooks.get("createChatMessage")(msg, {}, originatingUser);
   return {api, player, gm, messages, saves, attempts, warnings, hooks, combat, source, enemy, receive};
@@ -49,7 +49,7 @@ function setup() {
 
 test("one owned token and target produce one private request and one native GM save", async () => {
   const {api, player, gm, messages, saves, attempts, receive} = setup();
-  const [msg, same] = await Promise.all([api.taunt(), api.taunt()]);
+  const [msg, same] = await Promise.all([api.taunt({mode: "warrior"}), api.taunt({mode: "warrior"})]);
   assert.equal(msg, same);
   assert.deepEqual(msg.whisper, [gm.id]);
   await receive(msg);
@@ -67,7 +67,7 @@ test("one owned token and target produce one private request and one native GM s
 
 test("range, ownership, stale turns and GM refusal protect the roll", async () => {
   const {api, gm, enemy, messages, saves, combat, source, receive, warnings} = setup();
-  const msg = await api.taunt();
+  const msg = await api.taunt({mode: "warrior"});
   game.user = gm;
   foundry.applications.api.DialogV2.confirm = async () => false;
   await receive(msg);
@@ -85,7 +85,7 @@ test("range, ownership, stale turns and GM refusal protect the roll", async () =
   source.actor.testUserPermission = () => true;
   combat.round++;
   await receive(msg);
-  assert.match(messages.at(-1).content, /Warrior's turn/);
+  assert.match(messages.at(-1).content, /turn changed/);
   assert.equal(saves.length, 0);
   assert.equal(warnings.length, 0);
 });
@@ -108,6 +108,7 @@ test("hotbar installation reuses the owner's chat macro and preserves occupied s
   await api.installTauntMacro();
   assert.equal(game.macros.length, 1);
   assert.equal(macro.type, "chat");
+  assert.equal(macro.name, "Taunt");
   assert.equal(macro.command, "/mk-taunt");
   assert.deepEqual(player.hotbar, {1: "keep", 2: "taunt"});
   player.hotbar = Object.fromEntries(Array.from({length: 50}, (_, i) => [i + 1, "keep"]));
@@ -118,4 +119,82 @@ test("hotbar installation reuses the owner's chat macro and preserves occupied s
   foundry.documents.Macro.implementation.create = async () => { throw Error("Permission denied"); };
   await api.installTauntMacro();
   assert.match(warnings.at(-1), /Use \/mk-taunt/);
+});
+
+test("a resolved class taunt works off-turn beyond Warrior range without an item, ability score, or new save", async () => {
+  const {api, source, enemy, combat, gm, messages, saves, attempts, receive} = setup();
+  source.name = "Death Knight";
+  source.actor.system = {};
+  enemy.token.getOccupiedGridSpaceOffsets = () => [{i: 9}];
+  combat.combatant = enemy;
+  const msg = await api.taunt({mode: "class", ability: "Dark Command"});
+  assert.equal(msg.flags["mk-wow-tools"].tauntRequest.ability, "Dark Command");
+  game.user = gm;
+  let prompt;
+  foundry.applications.api.DialogV2.confirm = async config => { prompt = config.content; return true; };
+  await receive(msg);
+  assert.equal(attempts.at(-1).mode, "class");
+  assert.match(prompt, /cost and recharge/);
+  assert.match(messages.at(-1).content, /Death Knight used Dark Command/);
+  assert.equal(saves.length, 0);
+  foundry.applications.api.DialogV2.confirm = async () => false;
+  await receive(msg);
+  assert.match(messages.at(-1).content, /tracking canceled/);
+});
+
+test("bare hotbar command offers both paths and named chat requests stay plain text", async () => {
+  const {api, hooks, messages, warnings, gm, attempts, receive} = setup();
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  globalThis.document = {createElement: () => ({})};
+  let dialog;
+  foundry.applications.api.DialogV2.wait = async config => {
+    dialog = config;
+    return config.buttons[0].callback(null, {form: {elements: {ability: {value: ""}}}});
+  };
+  try {
+    const chat = content => hooks.get("chatMessage")(null, content);
+    assert.equal(chat("/mk-taunt"), false);
+    await tick();
+    assert.equal(dialog.buttons[0].default, true);
+    assert.equal(dialog.buttons[1].callback().mode, "warrior");
+    assert.equal(messages[0].flags["mk-wow-tools"].tauntRequest.mode, "class");
+    foundry.utils.escapeHTML = text => text.replaceAll("&", "&amp;");
+    chat("/mk-taunt Light & Shadow");
+    await tick();
+    assert.match(messages.at(-1).content, /Light &amp; Shadow/);
+    chat("/mk-taunt --warrior");
+    await tick();
+    assert.equal(messages.at(-1).flags["mk-wow-tools"].tauntRequest.mode, "warrior");
+    assert.equal(chat("/mk-taunter"), undefined);
+    const count = messages.length;
+    await api.taunt({mode: "class", ability: "<img onerror=alert(1)>"});
+    assert.equal(messages.length, count);
+    assert.match(warnings.at(-1), /plain text/);
+    const forged = {...messages[0], getFlag: (_id, name) => name === "tauntRequest"
+      ? {...messages[0].flags["mk-wow-tools"].tauntRequest, ability: "[[/roll 1d20]]"} : null};
+    game.user = gm;
+    await receive(forged);
+    assert.equal(attempts.length, 0);
+  } finally { delete globalThis.document; }
+});
+
+test("login renames only stock owned macros while a legacy request retains the Warrior save", async () => {
+  const stock = {id: "old", type: "chat", author: {id: "p"}, name: "Warrior Taunt", command: "/mk-taunt",
+    img: "icons/svg/target.svg", async update(data) { Object.assign(this, data); }};
+  const custom = {...stock, id: "custom", name: "My tank button"};
+  const others = {...stock, id: "other", author: {id: "another"}};
+  const {api, gm, player, attempts, saves, receive} = setup([stock, custom, others]);
+  player.hotbar = {7: stock.id};
+  assert.equal(stock.name, "Taunt");
+  assert.equal(others.name, "Warrior Taunt");
+  assert.equal(custom.name, "My tank button");
+  assert.equal(await api.installTauntMacro(), stock);
+  assert.deepEqual(player.hotbar, {7: "old"});
+  const msg = await api.taunt({mode: "warrior"});
+  const old = {...msg, getFlag: (_id, key) => key === "warriorTauntRequest"
+    ? {combatId: "c", sourceId: "s", enemyId: "e", round: 1, turn: 0} : null};
+  game.user = gm;
+  await receive(old);
+  assert.equal(attempts.at(-1).mode, "warrior");
+  assert.equal(saves.length, 1);
 });

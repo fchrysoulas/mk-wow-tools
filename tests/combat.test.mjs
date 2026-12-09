@@ -143,6 +143,29 @@ test("module entry point routes native impacts into the enabled combat and expos
     assert.equal(label(boss), "Target: priest");
     assert.deepEqual(selections.at(-1), [priest.token.id]);
     assert.equal(score(boss, priest), 22);
+    // A class ability resolved off-turn before its owner's initiative can
+    // redirect one attack without extending into the owner's upcoming turn.
+    const replies = [];
+    foundry.utils.escapeHTML = String;
+    foundry.documents = {ChatMessage: {implementation: {create: data => replies.push(data)}}};
+    foundry.applications.api.DialogV2 = {confirm: async () => true};
+    game.users.get = id => id === player.id ? player : gm;
+    warrior.actor.testUserPermission = user => user === player;
+    combat.turns = [boss, warrior, priest, add];
+    Object.assign(combat, {round: 4, turn: 0, combatant: boss});
+    const proposal = {combatId: combat.id, round: 4, turn: 0, sourceId: warrior.id,
+      enemyId: boss.id, mode: "class", ability: "Challenge"};
+    flags.set("taunts", {readyRound: {[warrior.id]: 5}});
+    await fire("createChatMessage", {author: player, id: "classTaunt", whisper: [gm.id],
+      getFlag: (_namespace, key) => key === "tauntRequest" ? proposal : undefined}, {}, player.id);
+    assert.match(replies.at(-1).content, /Challenge/);
+    assert.equal(label(boss), "Target: warrior");
+    assert.equal(flags.get("taunts").readyRound[warrior.id], 5);
+    combat.turn = 1;
+    await turn(4, warrior, {round: 4, combatantId: boss.id});
+    assert.equal(label(boss), "Target: priest");
+    assert.equal(flags.get("taunts").pending[boss.id], null);
+    assert.equal(score(boss, priest), 22);
     delete globalThis.canvas;
   });
 });

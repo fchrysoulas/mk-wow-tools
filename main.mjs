@@ -61,28 +61,32 @@ function threatTarget(combat, enemy, {includeTaunt = true} = {}) {
 
 const attempts = new Set();
 
-async function attemptTaunt({combat, source, enemy, requestId, round, turn, rollSave}) {
+async function attemptTaunt({combat, source, enemy, requestId, round, turn, mode, resolveUse}) {
   const key = source.uuid ?? `${combat.id}/${source.id}`;
   function validate() {
     if (!writer() || combat !== game.combats.active || !combat.started || !flag(combat, "enabled")
-        || combat.combatant?.id !== source.id || combat.round !== round || combat.turn !== turn) {
-      throw new Error("Taunt requires the Warrior's current turn in a tracked encounter.");
+        || !combat.combatant || combat.round !== round || combat.turn !== turn) {
+      throw new Error("The encounter or turn changed. Request Taunt again.");
     }
+    if (mode === "warrior" && combat.combatant.id !== source.id) throw new Error("Warrior Taunt requires your own turn.");
     if (combat.combatants.get(source.id) !== source || combat.combatants.get(enemy.id) !== enemy
         || !party(source) || !hostile(enemy) || !conscious(source) || !conscious(enemy)
         || source.token.parent !== enemy.token.parent) throw new Error("These combatants cannot resolve Taunt.");
-    checkTauntUse(flag(combat, "taunts"), source.id, requestId, round);
+    checkTauntUse(flag(combat, "taunts"), source.id, requestId, round, mode);
   }
   validate();
-  if (attempts.has(key)) throw new Error("A Taunt save is already being resolved for this Warrior.");
+  if (attempts.has(key)) throw new Error("A Taunt request is already being resolved for this character.");
   attempts.add(key);
   try {
-    const result = await rollSave();
+    const result = await resolveUse();
     if (!result) return null;
     await enqueue(combat, async () => {
       validate();
+      const sourceTurn = combat.turns.findIndex(c => c.id === source.id);
+      if (sourceTurn < 0) throw new Error("The character is no longer in initiative.");
       const state = recordTaunt(flag(combat, "taunts"), {
-        sourceId: source.id, enemyId: enemy.id, requestId, round, failed: result.failed
+        sourceId: source.id, enemyId: enemy.id, requestId, round, failed: result.failed, mode,
+        expiresRound: turn < sourceTurn ? round : round + 1
       });
       await combat.setFlag(ID, "taunts", state);
     });

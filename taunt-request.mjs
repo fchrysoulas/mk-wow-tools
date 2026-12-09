@@ -1,16 +1,39 @@
 const ID = "mk-wow-tools";
 const COMMAND = "/mk-taunt";
-const REQUEST = "warriorTauntRequest";
+const REQUEST = "tauntRequest";
+const LEGACY_REQUEST = "warriorTauntRequest";
+const ICON = "icons/svg/target.svg";
+
+function abilityLabel(value = "") {
+  if (typeof value !== "string" || value.length > 80 || !/^[\p{L}\p{M}\p{N} .,'’&():/–—-]*$/u.test(value)) {
+    throw new Error("Enter an ability name of up to 80 characters using plain text.");
+  }
+  return value.trim();
+}
+
+function chooseMode() {
+  const content = document.createElement("div");
+  content.innerHTML = '<p>Already resolved a class ability that redirects the next attack? Record it here. A trained Warrior can ask the GM to roll Taunt instead.</p>'
+    + '<label>Class ability name (optional) <input name="ability" maxlength="80" type="text"></label>';
+  return foundry.applications.api.DialogV2.wait({window: {title: "Taunt"}, content, rejectClose: false, buttons: [
+    {action: "class", label: "Record resolved taunt", default: true,
+      callback: (_event, button) => ({mode: "class", ability: button.form.elements.ability.value})},
+    {action: "warrior", label: "Roll Warrior Taunt", callback: () => ({mode: "warrior"})}
+  ]});
+}
 
 function assertRequest(proposal, author) {
   const combat = game.combats.active;
   if (!author || !combat?.started || !combat.getFlag(ID, "enabled") || combat.id !== proposal.combatId) {
-    throw new Error("Warrior Taunt requires an active encounter with threat enabled.");
+    throw new Error("Taunt requires an active encounter with threat enabled.");
   }
   const source = combat.combatants.get(proposal.sourceId);
   const enemy = combat.combatants.get(proposal.enemyId);
-  if (!source?.actor?.testUserPermission(author, "OWNER")) throw new Error("Select a Warrior you own.");
-  if (combat.round !== proposal.round || combat.turn !== proposal.turn || combat.combatant?.id !== source.id) {
+  if (!source?.actor?.testUserPermission(author, "OWNER")) throw new Error("Select a character you own.");
+  if (combat.round !== proposal.round || combat.turn !== proposal.turn) {
+    throw new Error("The encounter turn changed. Request Taunt again if the ability still applies.");
+  }
+  if (proposal.mode === "warrior" && combat.combatant?.id !== source.id) {
     throw new Error("Warrior Taunt uses a Bonus Action on the Warrior's turn.");
   }
   if (!enemy?.actor || !source.token || source === enemy || source.token.parent !== enemy.token?.parent
@@ -18,6 +41,8 @@ function assertRequest(proposal, author) {
     throw new Error("Target one enemy in the same encounter on this scene.");
   }
   if (!author.isGM && (enemy.hidden || enemy.token.hidden)) throw new Error("The selected enemy is unavailable.");
+  if (proposal.mode === "class") return {combat, source, enemy};
+  if (proposal.mode !== "warrior") throw new Error("Choose a supported Taunt mode.");
   const grid = source.token.parent.grid;
   const units = String(grid.units).trim().toLowerCase();
   const perFoot = {"ft": 1, "ft.": 1, foot: 1, feet: 1, m: 0.3048, meters: 0.3048, metres: 0.3048}[units];
@@ -46,47 +71,56 @@ function tauntDC(actor) {
   return 8 + prof + strength;
 }
 
-async function submitRequest() {
+async function submitRequest(options) {
   const gm = game.users.activeGM;
-  if (!gm) throw new Error("An active GM must be connected to resolve Warrior Taunt.");
+  if (!gm) throw new Error("An active GM must be connected to resolve Taunt.");
   const selected = globalThis.canvas?.tokens?.controlled ?? [];
   const targets = [...game.user.targets];
-  if (selected.length !== 1 || targets.length !== 1) throw new Error("Select one Warrior you own and target exactly one enemy.");
+  if (selected.length !== 1 || targets.length !== 1) throw new Error("Select one character you own and target exactly one enemy.");
   const combat = game.combats.active;
   const combatantId = token => combat?.combatants.find(c => c.token?.uuid === token.document.uuid)?.id;
   const proposal = {combatId: combat?.id, round: combat?.round, turn: combat?.turn,
     sourceId: combatantId(selected[0]), enemyId: combatantId(targets[0])};
+  const modeChoice = options ?? await chooseMode();
+  if (!modeChoice) return;
+  proposal.mode = modeChoice.mode;
+  proposal.ability = abilityLabel(modeChoice.ability);
   assertRequest(proposal, game.user);
   if (!game.user.isGM && (!targets[0].isVisible || targets[0].detectionFilter || targets[0].document.isSecret)) {
     throw new Error("The selected enemy is unavailable.");
   }
   const message = await foundry.documents.ChatMessage.implementation.create({
-    content: "Warrior Taunt requested. The GM will confirm eligibility and resolve the Wisdom save.",
+    content: proposal.mode === "warrior" ? "Warrior Taunt requested. The GM will confirm eligibility and resolve the Wisdom save."
+      : foundry.utils.escapeHTML(`Resolved taunt requested: ${proposal.ability || "class ability"}. Awaiting GM confirmation.`),
     whisper: [gm.id], flags: {[ID]: {[REQUEST]: proposal}}
   });
-  if (message) ui.notifications.info("Warrior Taunt request sent to the GM.");
+  if (message) ui.notifications.info("Taunt request sent to the GM.");
   return message;
 }
 
-async function resolveRequest(message, userId, attempt) {
+async function resolveRequest(message, userId, proposal, attempt) {
   const author = game.users.get(userId);
-  const proposal = message.getFlag(ID, REQUEST);
   if (!proposal || message.author?.id !== userId || !author || !message.whisper.includes(game.user.id)) return;
   const reply = text => foundry.documents.ChatMessage.implementation.create({
     content: foundry.utils.escapeHTML(text), whisper: [...new Set([author.id, game.user.id])]
   });
   let outcome;
   try {
+    const ability = abilityLabel(proposal.ability) || "class ability";
     const {combat, source, enemy} = assertRequest(proposal, author);
-    const rollSave = async () => {
+    const warrior = proposal.mode === "warrior";
+    const resolveUse = async () => {
       const {measured} = assertRequest(proposal, author);
       const check = measured ? "Range is within 30 feet." : "Confirm the target is within 30 feet.";
-      const text = `${author.name} requests ${source.name} taunt ${enemy.name}. ${check} Confirm Warrior 3 training, Defensive Stance, an available Bonus Action, and that the enemy can perceive the Warrior. Roll its DC ${tauntDC(source.actor)} Wisdom save?`;
-      const allowed = await foundry.applications.api.DialogV2.confirm({window: {title: "Warrior Taunt"},
+      const text = warrior
+        ? `${author.name} requests ${source.name} taunt ${enemy.name}. ${check} Confirm Warrior 3 training, Defensive Stance, an available Bonus Action, and that the enemy can perceive the Warrior. Roll its DC ${tauntDC(source.actor)} Wisdom save?`
+        : `${author.name} requests that ${source.name} redirect the next attack from ${enemy.name} using ${ability}. Confirm the ability was legally used at this time and range, its cost and recharge were handled, and any required attack or save already produced this effect. Apply the one-attack redirect?`;
+      const allowed = await foundry.applications.api.DialogV2.confirm({window: {title: warrior ? "Warrior Taunt" : "Confirm resolved taunt"},
         content: foundry.utils.escapeHTML(text), rejectClose: false});
       if (!allowed) return null;
       if (game.users.activeGM?.id !== game.user.id) throw new Error("The active GM changed. Request Taunt again.");
       assertRequest(proposal, author);
+      if (!warrior) return {failed: true};
       const dc = tauntDC(source.actor);
       const rolls = await enemy.actor.rollSavingThrow({ability: "wis", target: dc}, {configure: true}, {create: false});
       if (!rolls?.length) return null;
@@ -95,21 +129,25 @@ async function resolveRequest(message, userId, attempt) {
       return {dc, total, failed: total < dc};
     };
     const result = await attempt({combat, source, enemy, requestId: message.id, round: proposal.round,
-      turn: proposal.turn, rollSave});
-    outcome = result
-      ? `${source.name} taunts ${enemy.name}. Wisdom save ${result.total} against DC ${result.dc}. ${result.failed ? "Failed. The next attack roll must target the Warrior if legal." : "Succeeded."} Taunt recharges at the start of the Warrior's second subsequent turn.`
-      : "Warrior Taunt canceled. The Warrior keeps the use.";
+      turn: proposal.turn, mode: proposal.mode, resolveUse});
+    if (!result) outcome = warrior ? "Warrior Taunt canceled. The Warrior keeps the use." : "Taunt tracking canceled.";
+    else if (warrior) {
+      outcome = `${source.name} taunts ${enemy.name}. Wisdom save ${result.total} against DC ${result.dc}. ${result.failed ? "Failed. The next attack roll must target the Warrior if legal." : "Succeeded."} Taunt recharges at the start of the Warrior's second subsequent turn.`;
+    } else {
+      outcome = `${source.name} used ${ability}. The next attack roll by ${enemy.name} must target ${source.name} if legal before the start of ${source.name}'s next turn.`;
+    }
   } catch (error) {
-    outcome = error.message || "Warrior Taunt could not be resolved.";
+    outcome = error.message || "Taunt could not be resolved.";
   }
   return reply(outcome);
 }
 
 async function install() {
   const user = game.user;
-  let macro = game.macros.find(m => m.author?.id === user.id && m.type === "chat" && m.command === COMMAND);
+  const matching = game.macros.filter(m => m.author?.id === user.id && m.type === "chat" && m.command === COMMAND);
+  let macro = matching.find(m => Object.values(user.hotbar).includes(m.id)) ?? matching[0];
   if (macro && Object.values(user.hotbar).includes(macro.id)) {
-    ui.notifications.info("Warrior Taunt is already on your hotbar.");
+    ui.notifications.info("Taunt is already on your hotbar.");
     return macro;
   }
   if (Array.from({length: 50}, (_, i) => i + 1).every(slot => slot in user.hotbar)) {
@@ -118,7 +156,7 @@ async function install() {
   if (!macro) {
     try {
       macro = await foundry.documents.Macro.implementation.create({
-        name: "Warrior Taunt", type: "chat", author: user.id, command: COMMAND, img: "icons/svg/target.svg"
+        name: "Taunt", type: "chat", author: user.id, command: COMMAND, img: ICON
       });
     } catch {
       throw new Error("Could not create a chat macro. Use /mk-taunt in chat or the threat panel.");
@@ -127,7 +165,7 @@ async function install() {
   }
   await user.assignHotbarMacro(macro);
   const slot = Object.keys(user.hotbar).find(key => user.hotbar[key] === macro.id);
-  ui.notifications.info(`Warrior Taunt assigned to hotbar slot ${slot}.`);
+  ui.notifications.info(`Taunt assigned to hotbar slot ${slot}.`);
   return macro;
 }
 
@@ -136,8 +174,8 @@ export function registerTauntRequests({attempt}) {
   let installing;
   let submitting;
   function report(error) { ui.notifications.warn(error.message || String(error)); }
-  function taunt() {
-    submitting ??= submitRequest().catch(report).finally(() => { submitting = null; });
+  function taunt(options) {
+    submitting ??= submitRequest(options).catch(report).finally(() => { submitting = null; });
     return submitting;
   }
   function installTauntMacro() {
@@ -145,13 +183,28 @@ export function registerTauntRequests({attempt}) {
     return installing;
   }
   Hooks.on("chatMessage", (_chat, content) => {
-    if (content.trim().toLowerCase() !== COMMAND) return;
-    void taunt();
+    const command = /^\/mk-taunt(?:\s+([\s\S]+))?$/i.exec(content.trim());
+    if (!command) return;
+    const argument = command[1]?.trim();
+    if (!argument) void taunt();
+    else if (argument.toLowerCase() === "--warrior") void taunt({mode: "warrior"});
+    else void taunt({mode: "class", ability: argument});
     return false;
   });
   Hooks.on("createChatMessage", (message, _operation, userId) => {
-    if (!game.user.isGM || game.users.activeGM?.id !== game.user.id || !message.getFlag(ID, REQUEST)) return;
-    return resolveRequest(message, userId, attempt).catch(report);
+    if (!game.user.isGM || game.users.activeGM?.id !== game.user.id) return;
+    let proposal = message.getFlag(ID, REQUEST);
+    if (!proposal) {
+      const legacy = message.getFlag(ID, LEGACY_REQUEST);
+      if (!legacy) return;
+      proposal = {...legacy, mode: "warrior"};
+    }
+    return resolveRequest(message, userId, proposal, attempt).catch(report);
   });
+  // The original macro contained this same chat command. Rename stock copies
+  // in place on login so every hotbar slot continues pointing to its own ID.
+  const legacyMacros = game.macros?.filter(m => m.author?.id === game.user.id && m.type === "chat"
+    && m.command === COMMAND && m.name === "Warrior Taunt" && m.img === ICON) ?? [];
+  for (const macro of legacyMacros) void macro.update({name: "Taunt"}).catch(report);
   return {taunt, installTauntMacro};
 }

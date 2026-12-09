@@ -26,3 +26,22 @@ test("a successful save spends the cooldown and preserves an existing taunt from
   assert.equal(saved.readyRound.backup, 5);
   assert.equal(recordTaunt(prior, second).pending.boss.sourceId, "backup");
 });
+
+test("class abilities share the redirect independently of the Warrior cooldown", () => {
+  const prior = recordTaunt({}, cast);
+  const use = {...cast, requestId: "class-use", round: 4, mode: "class", enemyId: "add"};
+  const after = recordTaunt(prior, use);
+  assert.deepEqual(after.readyRound, prior.readyRound);
+  assert.deepEqual(after.pending.boss, prior.pending.boss);
+  assert.equal(after.pending.add.sourceId, cast.sourceId);
+  assert.throws(() => recordTaunt(after, use), /already/);
+  assert.equal(recordTaunt({}, use).readyRound, undefined);
+});
+
+test("a class redirect used before its source's turn expires in that same round", () => {
+  const state = recordTaunt({}, {...cast, mode: "class", expiresRound: 3});
+  const combat = {started: true, turns: [{id: "boss"}, {id: "tank"}], round: 3, turn: 0};
+  assert.equal(activeTaunt(combat, "boss", state).id, cast.requestId);
+  combat.turn = 1;
+  assert.equal(activeTaunt(combat, "boss", state), null);
+});
