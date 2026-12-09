@@ -3,7 +3,7 @@ import { applyEvent } from "./ledger.mjs";
 import { registerPanel } from "./panel.mjs";
 import { predictTarget } from "./prediction.mjs";
 import { meterClass } from "./meter-classes.mjs";
-import { registerOverhead } from "./overhead.mjs";
+import { registerOverhead, registerOverheadSettings } from "./overhead.mjs";
 import { registerTauntRequests } from "./taunt-request.mjs";
 import { registerTauntAttacks } from "./taunt-attacks.mjs";
 import { activeTaunt, checkTauntUse, recordTaunt } from "./taunt-state.mjs";
@@ -185,8 +185,7 @@ export function overheadLabels() {
   if (!combat?.started || !flag(combat, "enabled")) return labels;
   const participants = combatants(combat);
   for (const enemy of participants.filter(c => hostile(c) && conscious(c) && visible(c))) {
-    const target = describeTarget(combat, enemy);
-    labels.set(enemy.token.uuid, target.status ?? `Target: ${target.name}`);
+    labels.set(enemy.token.uuid, describeTarget(combat, enemy));
   }
   return labels;
 }
@@ -330,6 +329,8 @@ function onApplied(event) {
     ui.notifications.error("MK WoW Tools could not save threat. Check the tracker and correct the totals.");
   });
 }
+
+Hooks.once("init", registerOverheadSettings);
 
 Hooks.once("ready", () => {
   if (game.system.id !== "dnd5e") return;

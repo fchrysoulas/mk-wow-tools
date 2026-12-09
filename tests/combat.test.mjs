@@ -134,13 +134,16 @@ test("module entry point routes native impacts into the enabled combat and expos
   assert.equal(score(add, warrior), 0);
   assert.equal(score(boss, priest), 3);
   assert.equal(score(add, priest), 3);
-  const label = c => overheadLabels().get(c.token.uuid);
-  assert.equal(label(boss), "Target: warrior");
-  assert.equal(label(add), "Target: priest");
+  const label = c => {
+    const target = overheadLabels().get(c.token.uuid);
+    return target?.name ?? target?.status;
+  };
+  assert.equal(label(boss), "warrior");
+  assert.equal(label(add), "priest");
   await api.record({kind: "adjust", sourceId: priest.id, enemyIds: [boss.id], amount: 17});
-  assert.equal(label(boss), "Target: warrior", "incumbent retains the tie");
+  assert.equal(label(boss), "warrior", "incumbent retains the tie");
   await api.overrideTarget(boss.id, priest.id);
-  assert.equal(label(boss), "Target: priest");
+  assert.equal(label(boss), "priest");
   assert.equal(bossMeter().targetReason, "GM override");
   priest.hidden = true;
   game.user = player;
@@ -163,7 +166,7 @@ test("module entry point routes native impacts into the enabled combat and expos
   assert.equal(label(boss), "Target unknown", "hidden leader does not expose a name or promote runner-up");
   priest.hidden = false;
   priest.defeated = true;
-  assert.equal(label(boss), "Target: warrior", "an unavailable leader drops out of consideration");
+  assert.equal(label(boss), "warrior", "an unavailable leader drops out of consideration");
   priest.defeated = false;
   assert.deepEqual(api.view().enemies.map(c => c.id), [boss.id]);
   assert.equal(api.view().enemies[0].entries.find(c => c.id === priest.id).isMine, true);
@@ -207,14 +210,14 @@ test("module entry point routes native impacts into the enabled combat and expos
     await api.enable(true);
     combat.turns = contents;
     flags.set("taunts", {pending: {[boss.id]: {id: "challenge", sourceId: warrior.id, round: 3}}});
-    assert.equal(label(boss), "Target: warrior");
+    assert.equal(label(boss), "warrior");
     assert.equal(bossMeter().targetLabel, warrior.name);
     assert.equal(bossMeter().targetReason, "Taunt");
     assert.equal(bossMeter().entries[0].id, priest.id, "the threat leader stays on top during Taunt");
     await api.spendTaunt(boss.id, "old-challenge");
-    assert.equal(label(boss), "Target: warrior", "a late roll cannot consume a newer Taunt");
+    assert.equal(label(boss), "warrior", "a late roll cannot consume a newer Taunt");
     await api.spendTaunt(boss.id, "challenge");
-    assert.equal(label(boss), "Target: priest");
+    assert.equal(label(boss), "priest");
     assert.equal(bossMeter().targetLabel, priest.name);
     assert.equal(bossMeter().targetReason, "");
     assert.deepEqual(selections.at(-1), [priest.token.id]);
@@ -243,10 +246,10 @@ test("module entry point routes native impacts into the enabled combat and expos
         targets: [{token: boss.token.uuid}]},
       getFlag: (_namespace, key) => key === "tauntUse" ? use : undefined}, {}, player.id);
     assert.match(replies.at(-1).content, /Challenge/);
-    assert.equal(label(boss), "Target: warrior");
+    assert.equal(label(boss), "warrior");
     assert.equal(flags.get("taunts").pending[boss.id].sourceId, warrior.id);
     await turn(5, warrior, {round: 5, combatantId: boss.id});
-    assert.equal(label(boss), "Target: priest");
+    assert.equal(label(boss), "priest");
     assert.equal(flags.get("taunts").pending[boss.id], null);
     assert.equal(score(boss, priest), 22);
     delete globalThis.canvas;

@@ -1,6 +1,6 @@
 # MK WoW Tools
 
-**v0.7.0 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
+**v0.7.1 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
 
 Track damage and healing threat for each enemy in combat. Players see a **Classic target meter** for one enemy. GMs see an **Encounter overview** with the next target for each enemy and expandable party standings.
 
@@ -35,7 +35,9 @@ Roll Multiattack swings individually with the native D&D 5e Attack activity. A h
 
 ## Scoring and corrections
 
-Each conscious enemy in a tracked encounter shows its predicted target above its token, for example **Target: Thrall**. The caption follows the highest threat among conscious party members on the enemy's scene and updates when threat changes. An established leader keeps a positive tie. A fresh enemy displays **No threat yet** until someone earns points. **Threat tied** means the GM has a tie to resolve. Players see **Target unknown** when the selected target is concealed from them.
+Each conscious enemy in a tracked encounter shows its predicted target above its token, with a crosshair beside the target name, for example **Thrall**. The caption follows the highest threat among conscious party members on the enemy's scene and updates when threat changes. An established leader keeps a positive tie. A fresh enemy displays **No threat yet** until someone earns points. **Threat tied** means the GM has a tie to resolve. Players see **Target unknown** when the selected target is concealed from them.
+
+The GM can change **Game Settings → Configure Settings → MK WoW Tools → Overhead target font**. Choose **Foundry canvas default** or a loaded Foundry font. The choice applies to everyone in the world and updates captions immediately.
 
 When a conscious enemy starts its turn in a tracked encounter on the active GM's canvas, Foundry targets the token named in the caption for that GM. If the enemy has no resolved target, the GM's previous target selection clears. Each player keeps their own targets. The GM can retarget freely during the turn and still chooses when to roll an attack.
 

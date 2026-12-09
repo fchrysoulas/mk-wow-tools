@@ -1,3 +1,55 @@
+const MODULE = "mk-wow-tools";
+const FONT_SETTING = "overheadFont";
+
+export function registerOverheadSettings() {
+  game.settings.register(MODULE, FONT_SETTING, {
+    name: "Overhead target font",
+    hint: "Choose the font for enemy target captions above tokens for everyone in this world.",
+    scope: "world",
+    config: true,
+    type: String,
+    default: "default",
+    choices: () => ({
+      default: "Foundry canvas default",
+      ...foundry.applications.settings.menus.FontConfig.getAvailableFontChoices()
+    }),
+    onChange: () => Hooks.callAll("mkWowOverheadFontChanged")
+  });
+}
+
+function createCaption() {
+  const caption = new PIXI.Container();
+  caption.name = "mk-wow-threat-caption";
+  caption.eventMode = "none";
+  caption.zIndex = 1;
+  const icon = new PIXI.Graphics();
+  for (const [width, color] of [[4, 0x17130d], [2, 0xffdc87]]) {
+    icon.lineStyle(width, color);
+    icon.drawCircle(0, 0, 5);
+    for (const [x, y] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+      icon.moveTo(x * 3, y * 3);
+      icon.lineTo(x * 8, y * 8);
+    }
+  }
+  const PreciseText = foundry.canvas.containers.PreciseText;
+  const style = PreciseText.getTextStyle({fontSize: 20, align: "center", wordWrap: false});
+  const name = new PreciseText("", style);
+  name.anchor.set(0, 1);
+  caption.addChild(icon, name);
+  return caption;
+}
+
+function updateCaption(caption, target, font) {
+  const [icon, name] = caption.children;
+  name.text = target.status ?? target.name;
+  name.style.fontFamily = font;
+  icon.visible = target.status === undefined;
+  const prefixWidth = icon.visible ? 25 : 0;
+  const left = -(name.width + prefixWidth) / 2;
+  name.position.set(left + prefixWidth, 0);
+  icon.position.set(left + 10, -name.height / 2);
+}
+
 // The caption is a child of the Token, like its nameplate. Token movement,
 // canvas zoom and the token's own visibility then apply to both together.
 function placeCaption(token, caption) {
@@ -22,7 +74,7 @@ export function registerOverhead(getLabels) {
 
   function remove(token) {
     const caption = captions.get(token);
-    if (caption && !caption.destroyed) caption.destroy();
+    if (caption && !caption.destroyed) caption.destroy({children: true});
     captions.delete(token);
   }
 
@@ -30,25 +82,21 @@ export function registerOverhead(getLabels) {
     frame = null;
     if (tearingDown || !globalThis.canvas?.ready || !canvas.tokens) return;
     const labels = getLabels();
+    const selected = game.settings.get(MODULE, FONT_SETTING);
+    const font = selected === "default" ? CONFIG.canvasTextStyle.fontFamily : selected;
     const retained = new Set();
     for (const token of canvas.tokens.placeables) {
-      const text = labels.get(token.document.uuid);
-      if (!text || token.destroyed || token.isPreview || !token.nameplate) continue;
+      const target = labels.get(token.document.uuid);
+      if (!target || token.destroyed || token.isPreview || !token.nameplate) continue;
       retained.add(token);
       let caption = captions.get(token);
       if (!caption || caption.destroyed || caption.parent !== token) {
         remove(token);
-        const PreciseText = foundry.canvas.containers.PreciseText;
-        const style = PreciseText.getTextStyle({fontSize: 20, align: "center", wordWrap: false});
-        caption = new PreciseText(text, style);
-        caption.anchor.set(0.5, 1);
-        caption.eventMode = "none";
-        caption.zIndex = 1;
+        caption = createCaption();
         token.addChild(caption);
         captions.set(token, caption);
-      } else if (caption.text !== text) {
-        caption.text = text;
       }
+      updateCaption(caption, target, font);
       placeCaption(token, caption);
     }
     for (const token of captions.keys()) {
@@ -79,7 +127,7 @@ export function registerOverhead(getLabels) {
     }
     if (flags.refreshVisibility) refresh();
   });
-  for (const hook of ["drawToken", "updateToken", "sightRefresh", "visibilityRefresh",
+  for (const hook of ["mkWowOverheadFontChanged", "drawToken", "updateToken", "sightRefresh", "visibilityRefresh",
     "createCombat", "updateCombat", "deleteCombat", "createCombatant", "updateCombatant",
     "deleteCombatant", "updateActor", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect",
     "updateUser", "userConnected"]) Hooks.on(hook, refresh);
