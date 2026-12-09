@@ -3,6 +3,9 @@ import { applyEvent } from "./ledger.mjs";
 import { registerPanel } from "./panel.mjs";
 import { predictTarget } from "./prediction.mjs";
 import { registerOverhead } from "./overhead.mjs";
+import { registerTauntRequests } from "./taunt-request.mjs";
+import { registerTauntAttacks } from "./taunt-attacks.mjs";
+import { activeTaunt, checkTauntUse, recordTaunt } from "./taunt-state.mjs";
 
 const ID = "mk-wow-tools";
 const flag = (combat, key) => combat.getFlag(ID, key);
@@ -42,14 +45,93 @@ function targetIds(combat, enemy) {
   return combatants(combat).filter(c => party(c) && conscious(c) && c.token.parent === enemy.token.parent).map(c => c.id);
 }
 
-function threatTarget(combat, enemy) {
+function threatTarget(combat, enemy, {includeTaunt = true} = {}) {
   const ledger = flag(combat, "ledger");
   const scores = ledger?.scores?.[enemy.id];
   const candidates = targetIds(combat, enemy);
   const preferred = predictTarget(scores, candidates, ledger?.leaders?.[enemy.id]);
   const override = flag(combat, "overrides")?.[enemy.id];
-  const id = candidates.includes(override) ? override : preferred.id;
+  let id = candidates.includes(override) ? override : preferred.id;
+  if (includeTaunt) {
+    const taunt = activeTaunt(combat, enemy.id, flag(combat, "taunts"));
+    if (taunt && candidates.includes(taunt.sourceId)) id = taunt.sourceId;
+  }
   return {target: combat.combatants.get(id), tied: preferred.tied, scores};
+}
+
+const attempts = new Set();
+
+async function attemptTaunt({combat, source, enemy, requestId, round, turn, rollSave}) {
+  const key = source.uuid ?? `${combat.id}/${source.id}`;
+  function validate() {
+    if (!writer() || combat !== game.combats.active || !combat.started || !flag(combat, "enabled")
+        || combat.combatant?.id !== source.id || combat.round !== round || combat.turn !== turn) {
+      throw new Error("Taunt requires the Warrior's current turn in a tracked encounter.");
+    }
+    if (combat.combatants.get(source.id) !== source || combat.combatants.get(enemy.id) !== enemy
+        || !party(source) || !hostile(enemy) || !conscious(source) || !conscious(enemy)
+        || source.token.parent !== enemy.token.parent) throw new Error("These combatants cannot resolve Taunt.");
+    checkTauntUse(flag(combat, "taunts"), source.id, requestId, round);
+  }
+  validate();
+  if (attempts.has(key)) throw new Error("A Taunt save is already being resolved for this Warrior.");
+  attempts.add(key);
+  try {
+    const result = await rollSave();
+    if (!result) return null;
+    await enqueue(combat, async () => {
+      validate();
+      const state = recordTaunt(flag(combat, "taunts"), {
+        sourceId: source.id, enemyId: enemy.id, requestId, round, failed: result.failed
+      });
+      await combat.setFlag(ID, "taunts", state);
+    });
+    return result;
+  } finally { attempts.delete(key); }
+}
+
+function resolveTauntedAttack(activity, config = {}, messageConfig = {}) {
+  const combat = game.combats.active;
+  if (!writer() || !combat?.started || !flag(combat, "enabled") || !globalThis.canvas?.ready) return null;
+  const state = flag(combat, "taunts");
+  if (!state?.pending || !Object.values(state.pending).some(Boolean)) return null;
+  const actor = activity.actor ?? activity.item?.actor;
+  if (!actor) return null;
+  const matches = combatants(combat).filter(c => hostile(c) && c.token?.parent === canvas.scene && c.actor?.uuid === actor.uuid);
+  if (!matches.length) return null;
+  const controlled = matches.filter(c => c.token.object?.controlled);
+  const card = config?.event?.target?.closest?.("[data-message-id]");
+  const originId = messageConfig?.data?.system?.origin ?? card?.dataset.messageId;
+  const speaker = messageConfig?.data?.speaker ?? (originId && game.messages.get(originId)?.speaker);
+  let enemy;
+  if (actor.isToken) enemy = matches.find(c => c.token.uuid === actor.token?.uuid);
+  else if (speaker?.token) enemy = matches.find(c => c.token.id === speaker.token && (!speaker.scene || c.token.parent.id === speaker.scene));
+  else if (matches.length === 1) enemy = matches[0];
+  else if (controlled.length === 1) enemy = controlled[0];
+  else if (matches.some(c => activeTaunt(combat, c.id, state))) {
+    throw new Error("Select the attacking enemy token so Foundry can resolve its Taunt.");
+  }
+  if (!enemy) return null;
+  const taunt = activeTaunt(combat, enemy.id, state);
+  if (!taunt) return null;
+  const source = combat.combatants.get(taunt.sourceId);
+  const {target} = threatTarget(combat, enemy, {includeTaunt: false});
+  return {id: taunt.id, combat, enemy, attackerToken: enemy.token.object,
+    taunterToken: source && conscious(source) ? source.token?.object : null,
+    fallbackToken: target?.token?.object ?? null, round: combat.round, turnId: combat.combatant?.id};
+}
+
+function consumeTaunt(context) {
+  const {combat, enemy, id, round, turnId} = context;
+  return enqueue(combat, async () => {
+    const state = flag(combat, "taunts");
+    if (state?.pending?.[enemy.id]?.id !== id) return;
+    await combat.setFlag(ID, "taunts", {...state, pending: {...state.pending, [enemy.id]: null}});
+    if (combat !== game.combats.active || !combat.started || !flag(combat, "enabled") || !globalThis.canvas?.ready
+        || canvas.scene !== enemy.token?.parent || round !== combat.round || turnId !== combat.combatant?.id) return;
+    const {target} = threatTarget(combat, enemy);
+    canvas.tokens.setTargets(target?.token ? [target.token.id] : [], {mode: "replace"});
+  });
 }
 
 async function targetOnTurnStart(combat, previous, current) {
@@ -58,6 +140,17 @@ async function targetOnTurnStart(combat, previous, current) {
   // An HP application may already have queued a ledger update when Next Turn
   // is clicked. Only use the result if this turn is still current.
   await writes;
+  const pending = flag(combat, "taunts")?.pending;
+  if (pending && Object.keys(pending).some(id => pending[id] && !activeTaunt(combat, id, {pending}))) {
+    await enqueue(combat, async () => {
+      const state = flag(combat, "taunts");
+      const remaining = {...state.pending};
+      for (const id of Object.keys(remaining)) {
+        if (!activeTaunt(combat, id, state)) remaining[id] = null;
+      }
+      await combat.setFlag(ID, "taunts", {...state, pending: remaining});
+    });
+  }
   if (!writer() || combat !== game.combats.active || !combat.started || !flag(combat, "enabled")) return;
   const enemy = combat.combatant;
   if (combat.round !== current.round || enemy?.id !== current.combatantId || !hostile(enemy) || !conscious(enemy)) return;
@@ -99,6 +192,7 @@ function view() {
   data.enemies = participants.filter(hostile).map(c => ({
     id: c.id, name: c.name, witness: flag(combat, "witnesses")?.[c.id] !== false,
     override: data.isGM ? flag(combat, "overrides")?.[c.id] : null,
+    pendingTaunt: data.isGM ? activeTaunt(combat, c.id, flag(combat, "taunts"))?.id : null,
     entries: data.sources.map(source => ({
       id: source.id, name: source.name, isMine: source.isMine, score: scores[c.id]?.[source.id] ?? 0
     })).sort((a, b) => b.score - a.score)
@@ -201,12 +295,20 @@ function onApplied(event) {
 
 Hooks.once("ready", () => {
   if (game.system.id !== "dnd5e") return;
-  const api = {view, enable, record, overrideTarget,
+  const tauntApi = registerTauntRequests({attempt: attemptTaunt});
+  const api = {...tauntApi, view, enable, record, overrideTarget,
+    spendTaunt(enemyId, id) {
+      const combat = game.combats.active;
+      const enemy = combat?.combatants.get(enemyId);
+      if (!id || !enemy || !writer()) throw new Error("The active GM must resolve this Taunt.");
+      return consumeTaunt({combat, enemy, id, round: combat.round, turnId: combat.combatant?.id});
+    },
     tank: (id, value) => configure("tanks", id, value, party),
     witness: (id, value) => configure("witnesses", id, value, hostile)};
   const panel = registerPanel(api);
   game.modules.get(ID).api = { ...api, open: panel?.open };
   registerApplicationHooks(onApplied);
+  registerTauntAttacks({resolve: resolveTauntedAttack, consume: consumeTaunt});
   registerOverhead(overheadLabels);
   Hooks.on("combatTurnChange", targetOnTurnStart);
   ui.combat?.render();

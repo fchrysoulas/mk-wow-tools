@@ -1,6 +1,6 @@
 # MK WoW Tools
 
-**v0.3.0 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
+**v0.4.0 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
 
 Track damage and healing threat during a combat. Each hostile combatant has a separate table of characters and player-owned pets. Players see their own entries marked, each score, its rank and its percentage of the highest visible score. Equal scores share a rank. The GM chooses the actual target, including ties, reach, Taunt and encounter-specific tactics.
 
@@ -11,13 +11,29 @@ Track damage and healing threat during a combat. Each hostile combatant has a se
 3. Use the combatant selector and **Tank mode** for a Warrior in Defensive Stance or a Death Knight in Blood Presence. Toggle it as the character changes stance. In each enemy's table, set **Witnesses heals** according to whether the enemy can perceive the heal and its source. Newly added hostile combatants start with zero scores and witnessing enabled.
 4. Apply the damage or heal from its D&D 5e chat card to the intended token. Scores update after the HP change. The player panel shows enemies visible on that player’s canvas and combat tracker. Foundry stores scores by combatant ID on the Combat document.
 
+## Player macro for Warrior Taunt
+
+1. In the Combat Tracker, open **Active encounter threat** and click **Add Taunt to hotbar**. The GM enables threat for the encounter.
+2. On your Warrior's turn, select your token, target one enemy within 30 feet, and click **Warrior Taunt** or enter `/mk-taunt` in chat. Taunt uses a Bonus Action and requires Warrior 3, defensive training and Defensive Stance. The enemy must be able to perceive you.
+3. The GM resolves the request. The enemy makes a Wisdom save against **8 + your Proficiency Bonus + your Strength modifier**. On a failed save, the enemy's next attack roll must target you if the attack can reach you from its current position. It can choose its movement and action. A hit or miss spends the effect, even when the tank is out of reach. Canceling the attack dialog preserves it.
+
+The enemy's caption returns to its ordinary target after that roll. The module reads the latest threat totals, including damage or healing since Taunt was used. A standing GM target override still applies. Any unused Taunt expires at the start of the Warrior's next turn. After either save outcome, the Warrior can Taunt again at the start of their second subsequent turn. The macro grants zero threat points.
+
+The active GM rolls the enemy's attack using a native D&D 5e Attack activity. Roll Multiattack swings individually. For a Reaction or uncertain reach, the GM adjudicates whether that attack can target the Warrior. Damage-only rolls, saving-throw effects and canceled attacks leave Taunt available. If an attack uses free-form dice or bypasses the native attack activity, click **Spend Taunt after manual roll** in that enemy's threat table after resolving the roll.
+
+For an existing script macro, the command is:
+
+```js
+await game.modules.get("mk-wow-tools").api.taunt();
+```
+
 ## Scoring and corrections
 
 Each conscious enemy in a tracked encounter shows its predicted target above its token, for example **Target: Thrall**. The caption follows the highest threat among conscious party members on the enemy's scene and updates when threat changes. An established leader keeps a positive tie. A fresh enemy displays **No threat yet** until someone earns points. **Threat tied** means the GM has a tie to resolve. Players see **Target unknown** when the selected target is concealed from them.
 
 When a conscious enemy starts its turn in a tracked encounter on the active GM's canvas, Foundry targets the token named in the caption for that GM. If the enemy has no resolved target, the GM's previous target selection clears. Each player keeps their own targets. The GM can retarget freely during the turn and still chooses when to roll an attack.
 
-For Taunt, an unreachable target, or a scripted attack, the active GM can set the enemy's **Overhead target** in the threat panel before its turn. The turn-start selection honors that override. Select **Automatic (threat)** when ordinary targeting resumes.
+For an unreachable target or a scripted attack, the active GM can set the enemy's **Overhead target** in the threat panel before its turn. The turn-start selection honors that override. Select **Automatic (threat)** when ordinary targeting resumes.
 
 | [HOMEBREW] Event | Result |
 |---|---|

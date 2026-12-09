@@ -17,7 +17,7 @@ function actionButton(caption, action) {
   return button;
 }
 
-function standings(enemy, setWitness, setTarget) {
+function standings(enemy, setWitness, setTarget, spendTaunt) {
   const block = element("section");
   block.className = "mk-threat-enemy";
   block.append(element("h3", enemy.name));
@@ -37,6 +37,8 @@ function standings(enemy, setWitness, setTarget) {
     const override = label("Overhead target", target);
     override.title = "Use for reach, Taunt or an encounter tactic. Select Automatic to resume threat prediction.";
     block.append(override);
+    if (enemy.pendingTaunt) block.append(actionButton("Spend Taunt after manual roll",
+      () => spendTaunt(enemy.id, enemy.pendingTaunt)));
   }
   const rows = [...enemy.entries].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   if (!rows.length) {
@@ -176,6 +178,7 @@ export function registerPanel(api) {
       const view = api.view();
       const key = encounterKey();
       displayedState = JSON.stringify([key, view]);
+      body.append(actionButton("Add Taunt to hotbar", () => this.change(() => api.installTauntMacro())));
       if (this.combatKey !== key) {
         this.combatKey = key;
         this.draft = {source: "", kind: "damage", amount: "", targets: new Set()};
@@ -198,7 +201,8 @@ export function registerPanel(api) {
       if (!view.enemies.length) body.append(element("p", "No visible enemies in this encounter."));
       const setWitness = view.isGM ? (enemyId, value) => this.change(() => api.witness(enemyId, value)) : null;
       const setTarget = (enemyId, targetId) => this.change(() => api.overrideTarget(enemyId, targetId));
-      for (const enemy of view.enemies) body.append(standings(enemy, setWitness, setTarget));
+      const spendTaunt = (enemyId, id) => this.change(() => api.spendTaunt(enemyId, id));
+      for (const enemy of view.enemies) body.append(standings(enemy, setWitness, setTarget, spendTaunt));
       return body;
     }
 

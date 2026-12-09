@@ -133,6 +133,16 @@ test("module entry point routes native impacts into the enabled combat and expos
     await api.enable(false);
     await turn(3, boss);
     assert.equal(selections.length, 3, "PC turns, same-turn refreshes and disabled tracking leave targets alone");
+    await api.enable(true);
+    combat.turns = contents;
+    flags.set("taunts", {pending: {[boss.id]: {id: "challenge", sourceId: warrior.id, round: 3}}});
+    assert.equal(label(boss), "Target: warrior");
+    await api.spendTaunt(boss.id, "old-challenge");
+    assert.equal(label(boss), "Target: warrior", "a late roll cannot consume a newer Taunt");
+    await api.spendTaunt(boss.id, "challenge");
+    assert.equal(label(boss), "Target: priest");
+    assert.deepEqual(selections.at(-1), [priest.token.id]);
+    assert.equal(score(boss, priest), 22);
     delete globalThis.canvas;
   });
 });
