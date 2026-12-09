@@ -343,7 +343,7 @@ export function registerPanel(api) {
     if (!game.user.isGM && user.id === game.user.id) refresh();
   });
   // React to committed encounter changes on each client. Remember the transition
-  // even when a player dismisses the window, so a turn or score update won't reopen it.
+  // even when the user dismisses the window, so a turn or score update won't reopen it.
   let startedCombat = null;
   let tracked = false;
   let windowUpdate = Promise.resolve();
@@ -358,9 +358,8 @@ export function registerPanel(api) {
     tracked = enabled;
   }
   function onEncounterChange() {
-    if (game.user.isGM) return refresh();
     windowUpdate = windowUpdate.then(syncCombatWindow).then(refresh).catch(error => {
-      console.error("MK WoW Tools | Could not update the Classic threat meter", error);
+      console.error("MK WoW Tools | Could not update the threat window", error);
     });
     return windowUpdate;
   }

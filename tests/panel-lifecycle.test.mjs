@@ -76,15 +76,35 @@ test("ending combat during the initial render closes the window once rendering f
   assert.equal(window.rendered, false);
 });
 
-test("joining a tracked combat opens the Classic meter but GM windows remain manual", async () => {
+test("joining a tracked combat opens the window once for either role", async () => {
   const player = setup({started: true, enabled: true});
   await player.change("canvasReady");
   assert.deepEqual(player.events, ["open"]);
   const gm = setup({isGM: true, started: true, enabled: true});
-  await gm.change();
-  assert.deepEqual(gm.events, []);
-  await gm.api.open();
+  await Promise.all([gm.change(), gm.change("canvasReady")]);
+  assert.deepEqual(gm.events, ["open"]);
   game.combats.active = null;
   await gm.change("deleteCombat");
-  assert.deepEqual(gm.events, ["open"]);
+  assert.deepEqual(gm.events, ["open", "close"]);
+});
+
+test("GM overview opens for tracked fights, honors dismissal and closes when tracking stops", async () => {
+  const {combat, window, events, api, change} = setup({isGM: true});
+  await change("canvasReady");
+  combat.started = true;
+  await change();
+  assert.deepEqual(events, [], "a GM who opted out can keep the overview closed");
+  combat.enabled = true;
+  await change();
+  assert.deepEqual(events, ["open"]);
+  await window.close();
+  await change();
+  assert.deepEqual(events, ["open", "close"]);
+  await api.open();
+  combat.enabled = false;
+  await change();
+  assert.deepEqual(events, ["open", "close", "open", "close"]);
+  game.combats.active = {...combat, id: "next", enabled: true};
+  await change("createCombat");
+  assert.equal(window.rendered, true);
 });
