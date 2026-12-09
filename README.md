@@ -1,6 +1,6 @@
 # MK WoW Tools
 
-**v0.7.1 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
+**v0.7.2 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
 
 Track damage and healing threat for each enemy in combat. Players see a **Classic target meter** for one enemy. GMs see an **Encounter overview** with the next target for each enemy and expandable party standings.
 
@@ -14,6 +14,8 @@ Track damage and healing threat for each enemy in combat. Players see a **Classi
 ## Read the threat bars
 
 **Combat window.** The GM’s Encounter overview and each player’s Classic meter open when tracked combat starts. Enabling tracking mid-fight also opens both views. Anyone joining a tracked fight sees their own view immediately. Ending combat or disabling tracking closes both views. You can dismiss your window for the fight and reopen it from **Combat Tracker → Active encounter threat**. [Foundry combat controls](https://foundryvtt.com/article/combat/)
+
+**Initiative order.** Click a visible enemy’s name or portrait in the Combat Tracker to inspect its threat. Players see that enemy in the Classic meter. GMs see its standings expanded in the Encounter overview. Clicking an enemy also reopens a dismissed meter. The selection is local to you and preserves your attack targets.
 
 **Players.** Target the boss or an add on the canvas. The Classic meter follows your most recently targeted visible enemy in the encounter, including when you open it with a target already selected. If you remove that target, the meter follows the most recent remaining enemy. With no eligible target it keeps the last visible enemy you inspected. You can still use the dropdown to inspect another enemy until your enemy target changes. This leaves your attack targets selected. [Foundry targeting hook](https://foundryvtt.com/api/v14/functions/hookEvents.targetToken.html)
 

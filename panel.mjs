@@ -108,7 +108,7 @@ function classicMeter({enemies, targetedEnemyId}, draft) {
   const focused = enemies.find(enemy => enemy.id === draft.focus) ?? enemies[0];
   picker.value = focused.id;
   const header = label("Enemy", picker);
-  picker.title = "Follows your most recently targeted enemy. Choose here to inspect another.";
+  picker.title = "Target an enemy on the canvas, click its initiative row, or choose it here.";
   const readings = element("div");
   function show(enemy) {
     draft.focus = enemy.id;
@@ -136,6 +136,7 @@ function encounterOverview(enemies, draft) {
   block.append(element("h3", "Encounter overview"));
   for (const enemy of enemies) {
     const summary = element("summary");
+    if (enemy.id === draft.focus) summary.setAttribute("aria-current", "true");
     summary.append(element("strong", enemy.name), nextAttack(enemy));
     const details = disclosure(summary, draft.expanded.has(enemy.id), open => {
       if (open) draft.expanded.add(enemy.id);
@@ -259,7 +260,7 @@ export function registerPanel(api) {
       }
     }
 
-    async _renderHTML() {
+    async _renderHTML(_context, options) {
       const body = element("div");
       body.className = "mk-threat-body";
       body.inert = this.pending;
@@ -286,6 +287,12 @@ export function registerPanel(api) {
         }
         return body;
       }
+      const enemyId = options.inspectEnemy;
+      if (options.encounter === key && view.enemies.some(enemy => enemy.id === enemyId)) {
+        this.draft.focus = enemyId;
+        this.draft.followedEnemy = view.targetedEnemyId;
+        this.draft.expanded.add(enemyId);
+      }
       if (!view.enemies.length) body.append(element("p", "No visible enemies in this encounter."));
       else if (view.gmViewer || view.isGM) body.append(encounterOverview(view.enemies, this.draft));
       else body.append(classicMeter(view, this.draft));
@@ -310,6 +317,13 @@ export function registerPanel(api) {
       content.replaceChildren(result);
       content.scrollTop = previous;
     }
+
+    async _onRender(context, options) {
+      await super._onRender(context, options);
+      if (options.inspectEnemy && options.encounter === this.combatKey) {
+        this.element.querySelector('.mk-threat-overview summary[aria-current="true"]')?.scrollIntoView({block: "nearest"});
+      }
+    }
   }
 
   const panel = new ThreatPanel({position: {width: game.user.isGM ? 460 : 360}});
@@ -317,7 +331,21 @@ export function registerPanel(api) {
     if (!panel.rendered && panel.draft) panel.draft.followedEnemy = null;
     return panel.render({force: true});
   };
-  Hooks.on("renderCombatTracker", (_app, html) => {
+  const boundTrackers = new WeakSet();
+  Hooks.on("renderCombatTracker", (tracker, html) => {
+    if (!boundTrackers.has(html)) {
+      boundTrackers.add(html);
+      html.addEventListener("click", event => {
+        if (event.target.closest("button, input, select, textarea, a, [contenteditable=true]")) return;
+        const row = event.target.closest("[data-action]");
+        if (row?.dataset.action !== "activateCombatant" || tracker.viewed !== game.combats.active) return;
+        const view = api.view();
+        const enemyId = row.dataset.combatantId;
+        if (view.enabled && view.enemies.some(enemy => enemy.id === enemyId)) {
+          panel.render({force: true, encounter: encounterKey(), inspectEnemy: enemyId});
+        }
+      }, {capture: true});
+    }
     if (html.querySelector(".mk-wow-threat-open")) return;
     const button = actionButton("Active encounter threat", open);
     button.className = "mk-wow-threat-open";

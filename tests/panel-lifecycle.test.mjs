@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { registerPanel } from "../panel.mjs";
 
-function setup({isGM = false, started = false, enabled = false} = {}) {
+function setup({isGM = false, started = false, enabled = false, panelApi = {}} = {}) {
   const hooks = new Map();
   const events = [];
   const combat = {id: "boss", started, enabled, getFlag() { return this.enabled; }};
@@ -16,9 +16,43 @@ function setup({isGM = false, started = false, enabled = false} = {}) {
     async close() { this.rendered = false; events.push("close"); }
   }
   globalThis.foundry = {applications: {api: {ApplicationV2}}};
-  const api = registerPanel({});
-  return {api, combat, events, window, change: (event = "updateCombat") => hooks.get(event)()};
+  const api = registerPanel(panelApi);
+  return {api, combat, events, window, hooks, change: (event = "updateCombat") => hooks.get(event)()};
 }
+
+test("initiative row clicks inspect only visible enemies of the tracked encounter", async () => {
+  const view = {enabled: true, enemies: [{id: "add-2"}]};
+  const {hooks, combat, window, change} = setup({panelApi: {view: () => view}});
+  await change("canvasReady");
+  globalThis.canvas = {scene: {id: "raid"}};
+  try {
+    const renders = [];
+    window.render = options => renders.push(options);
+    const tracker = {viewed: combat};
+    const listeners = [];
+    const html = {addEventListener: (_, listener) => listeners.push(listener), querySelector: () => ({})};
+    const bind = hooks.get("renderCombatTracker");
+    bind(tracker, html);
+    bind(tracker, html);
+    assert.equal(listeners.length, 1);
+    const click = (id, {action = "activateCombatant", control = false} = {}) => listeners[0]({
+      target: {closest: selector => selector === "[data-action]" ? {dataset: {action, combatantId: id}} : control}
+    });
+    click("add-2");
+    click("friendly");
+    click("hidden");
+    click("add-2", {action: "rollInitiative"});
+    click("add-2", {control: true});
+    tracker.viewed = {id: "another"};
+    click("add-2");
+    tracker.viewed = combat;
+    view.enabled = false;
+    click("add-2");
+    assert.deepEqual(renders, [{force: true, encounter: "raid/boss", inspectEnemy: "add-2"}]);
+  } finally {
+    delete globalThis.canvas;
+  }
+});
 
 test("start, dismiss, manually reopen, end and start a fresh tracked combat", async () => {
   const {api, combat, events, window, change} = setup({enabled: true});

@@ -136,6 +136,7 @@
 .mk-threat-overview details[open] summary::before { transform: rotate(135deg); }
 .mk-threat-overview summary > strong { overflow-wrap: anywhere; }
 .mk-threat-overview details[open] summary { background: #27282a; }
+.mk-threat-overview summary[aria-current="true"] { box-shadow: inset 3px 0 #c8a667; }
 .mk-threat-overview .mk-threat-scale { margin-top: 0; }
 @container (max-width: 22rem) {
   .mk-threat-overview summary { grid-template-columns: .5rem minmax(0, 1fr); }
