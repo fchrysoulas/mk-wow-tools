@@ -278,8 +278,14 @@ export function registerPanel(api) {
         return body;
       }
       if (!view.enabled) {
-        body.append(element("p", "Threat tracking is off for this encounter."));
-        if (view.isGM) body.append(actionButton("Enable encounter threat", () => this.change(() => api.enable(true))));
+        body.append(element("p", view.autoEnableOnStart
+          ? "Threat tracking will turn on when combat starts."
+          : "Threat tracking is off for this encounter."));
+        if (view.isGM) {
+          body.append(actionButton("Enable encounter threat", () => this.change(() => api.enable(true))));
+          if (view.autoEnableOnStart) body.append(actionButton("Keep tracking off for this encounter",
+            () => this.change(() => api.enable(false))));
+        }
         body.append(hotbar);
         return body;
       }

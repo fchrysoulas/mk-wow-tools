@@ -199,7 +199,9 @@ function view() {
   const combat = game.combats.active;
   const data = { active: !!combat, enabled: false, enemies: [], sources: [], isGM: writer(), gmViewer: game.user.isGM };
   if (!combat) return data;
-  data.enabled = !!flag(combat, "enabled");
+  const enabled = flag(combat, "enabled");
+  data.enabled = !!enabled;
+  data.autoEnableOnStart = !combat.started && enabled == null;
   if (!data.enabled) return data;
   const participants = combatants(combat).filter(visible);
   const tanks = flag(combat, "tanks") ?? {};
@@ -335,6 +337,11 @@ function onApplied(event) {
 
 Hooks.once("ready", () => {
   if (game.system.id !== "dnd5e") return;
+  // Foundry fires combatStart on the initiating client before the round-one
+  // update. Commit the default with that update so every client sees it on turn one.
+  Hooks.on("combatStart", (combat, update) => {
+    if (flag(combat, "enabled") == null) update[`flags.${ID}.enabled`] = true;
+  });
   const tauntApi = registerTauntRequests({attempt: attemptTaunt});
   const api = {...tauntApi, view, enable, record, overrideTarget,
     setDisplayClass(sourceId, classId) {

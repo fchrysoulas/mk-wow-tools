@@ -27,7 +27,7 @@ test("module entry point routes native impacts into the enabled combat and expos
   const add = token("add", -1, "undead");
   const contents = [warrior, priest, boss, add];
   const flags = new Map();
-  const combat = {id: "encounter", active: true, started: true,
+  const combat = {id: "encounter", active: true, started: false,
     combatants: {contents, get: id => contents.find(c => id === c.id)},
     getFlag: (_namespace, key) => flags.get(key),
     async setFlag(_namespace, key, value) {
@@ -48,7 +48,25 @@ test("module entry point routes native impacts into the enabled combat and expos
   const api = module.api;
   assert.equal(typeof api.open, "function");
   assert.equal(api.view().enabled, false);
-  await api.enable(true);
+  await t.test("Start Combat enables tracking in the first round update and preserves explicit choices", async () => {
+    assert.equal(api.view().autoEnableOnStart, true);
+    for (const enabled of [false, true]) {
+      await api.enable(enabled);
+      assert.equal(api.view().autoEnableOnStart, false);
+      const update = {round: 1, turn: 0};
+      await fire("combatStart", combat, update);
+      assert.deepEqual(update, {round: 1, turn: 0});
+      assert.equal(flags.get("enabled"), enabled);
+    }
+    flags.delete("enabled"); // Fresh encounter, no per-encounter choice.
+    const update = {round: 1, turn: 0};
+    await fire("combatStart", combat, update);
+    assert.deepEqual(update, {round: 1, turn: 0, "flags.mk-wow-tools.enabled": true});
+    assert.equal(flags.has("enabled"), false, "the hook does not issue a separate write");
+    flags.set("enabled", update["flags.mk-wow-tools.enabled"]);
+    Object.assign(combat, {started: true, round: update.round, turn: update.turn});
+    assert.equal(api.view().enabled, true);
+  });
   await api.tank(warrior.id, true);
   await t.test("the Classic meter follows the player's latest visible enemy token in this encounter", () => {
     game.user = player;

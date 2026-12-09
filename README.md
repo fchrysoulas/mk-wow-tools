@@ -1,13 +1,13 @@
 # MK WoW Tools
 
-**v0.6.2 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
+**v0.6.3 · Foundry VTT module · D&D 5e 6.0.6+ on Foundry v14.367+ (v14 series)**
 
 Track damage and healing threat for each enemy in combat. Players see a **Classic target meter** for one enemy. GMs see an **Encounter overview** with the next target for each enemy and expandable party standings.
 
 ## Install and start
 
 1. In Foundry Setup, open **Add-on Modules → Install Module**, paste the [manifest URL](https://github.com/fchrysoulas/mk-wow-tools/releases/latest/download/module.json) into **Manifest URL**, and click **Install**. Enable **MK WoW Tools** in the D&D 5e world's **Manage Modules** dialog.
-2. Add party tokens and hostile enemies to the same combat. As the active GM, open **Active encounter threat** in the Combat Tracker and select **Enable encounter threat**. When you start combat, the players’ Classic meters open automatically. You can also enable threat during a fight.
+2. Add party tokens and hostile enemies to the encounter and click **Start Combat**. Threat tracking starts on the first turn and the players’ Classic meters open automatically. To skip a fight, open **Active encounter threat** before starting and choose **Keep tracking off for this encounter**. During combat the active GM can pause or resume tracking in the same panel. Each new encounter gets its own choice. [Foundry combat start](https://foundryvtt.com/api/v14/functions/hookEvents.combatStart.html)
 3. Use the GM management controls to select a combatant and toggle **Tank mode** for a Warrior in Defensive Stance or a Death Knight in Blood Presence. In the enemy controls, set **Witnesses heals** according to whether the enemy can perceive the heal and its source. Newly added hostile combatants start with zero scores and witnessing enabled.
 4. Apply the damage or heal from its D&D 5e chat card to the intended token. Scores update after the HP change. The player panel shows enemies visible on that player’s canvas and combat tracker. Foundry stores scores by combatant ID on the Combat document.
 
@@ -59,6 +59,6 @@ Use a fresh roll card for each separate healing pulse. Apply a single multi-targ
 
 ## Check in a test world
 
-Put a Warrior, Priest and two tokens of the same hostile creature in combat. Enable threat and tank mode for the Warrior. Apply 7 damage to the first creature from the Warrior's card. Its Warrior row should read **14**, while the second creature's row reads **0**. Apply a heal from the Priest's card to an ally missing only 5 HP. A heal that fills those 5 HP gives the Priest **2** with each witness. Disable witnessing on the second creature and apply a fresh 4-HP heal. The Priest should now have **4** with the first creature and **2** with the second. Reload the player view and check that the same standings appear.
+Put a Warrior, Priest and two tokens of the same hostile creature in combat. Start combat and turn on tank mode for the Warrior. Apply 7 damage to the first creature from the Warrior's card. Its Warrior row should read **14**, while the second creature's row reads **0**. Apply a heal from the Priest's card to an ally missing only 5 HP. A heal that fills those 5 HP gives the Priest **2** with each witness. Disable witnessing on the second creature and apply a fresh 4-HP heal. The Priest should now have **4** with the first creature and **2** with the second. Reload the player view and check that the same standings appear.
 
 Run the module's Node regression tests from this folder with `node --test`. The native apply workflow was checked against the D&D 5e 6.0.6 and 6.1.1 source. In an isolated Foundry v14.370 world using D&D 5e 6.0.6, GM and player clients displayed independent captions for one boss and two adds. Checks covered a GM override, a concealed target, a hidden add and disabling tracking. [Module manifest](module.json) · [D&D 5e 6.1.1 damage application](https://github.com/foundryvtt/dnd5e/blob/release-6.1.1/module/documents/actor/actor.mjs)
